@@ -119,6 +119,9 @@ jobs:
               - 'bootstrap/**'
               - 'argocd/**'
               - 'scripts/**'
+              # The trivy-config exception list (TSG-039): an edit to it — a renewal, a new
+              # entry — must re-run the gate it controls, or it would merge unchecked.
+              - '.trivyignore.yaml'
             # Narrower than `manifests` on purpose: appset-eval costs ~2–3 min
             # (a kind cluster + Argo CD), and only these paths can change what
             # it measures. An overlay edit cannot change what is GENERATED.
@@ -241,6 +244,9 @@ jobs:
           severity: HIGH,CRITICAL
           policy: block
           sarif-category: trivy-config
+          # The repo's only exception list (IRD-021, ADR-020, TSG-039): per-ID, per-file,
+          # expiring. Needs cicd-platform trivy-scan >= v6.10 (the input's first release).
+          trivyignores: .trivyignore.yaml
 
   appset-eval:
     needs: changes

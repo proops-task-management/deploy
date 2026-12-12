@@ -1,0 +1,77 @@
+# Trivy config-scan exceptions for the `deploy` repo — the ONLY ones (IRD-021 §Rules, ADR-020).
+#
+# Read by the `trivy-config` job (deploy-pr-opened.yml → cicd-platform trivy-scan@v6
+# `trivyignores:` input). Every entry is scoped THREE ways, so it cannot hide anything else:
+#   id          — one Trivy check
+#   paths       — one rendered file = one upstream chart (render-all.sh names it after the
+#                 target dir: infra/cert-manager -> infra_cert-manager.yaml). A first-party
+#                 manifest (apps_*, argocd*, infra_platform-config…) is never covered.
+#   expired_at  — at most 90 days out. On that date the entry stops suppressing and the gate
+#                 goes red again: the exception must be re-read against the chart then running
+#                 (Renovate bumps land in between) and renewed deliberately, or removed.
+#
+# What belongs here: RBAC a third-party CONTROLLER needs to do its job — cert-manager writes TLS
+# Secrets, ESO writes Secrets, both inject CA bundles into webhook configurations. Removing it
+# breaks the controller. What does NOT belong here: anything fixable in our values. KSV-0118
+# (pod securityContext) and Kyverno's background-controller KSV-0056 were FIXED in values, not
+# excepted (TSG-039).
+#
+# Adding a chart (D14: kube-prometheus-stack, Loki, Tempo) means reading each new finding and
+# adding an entry with its own reason — never widening `paths` to a glob.
+misconfigurations:
+  # ---- cert-manager v1.21.3 ----
+  - id: KSV-0041
+    paths:
+      - "infra_cert-manager.yaml"
+    statement: >-
+      cert-manager's job is to create and renew TLS Secrets (certificates, issuers, orders,
+      challenges controllers) and the cainjector reads CA Secrets to inject them. Scoped by
+      cert-manager's own ClusterRoles; no first-party role.
+    expired_at: 2027-03-12
+  - id: KSV-0056
+    paths:
+      - "infra_cert-manager.yaml"
+    statement: >-
+      HTTP-01 (our solver, ClusterIssuers in infra/platform-config) works by the challenges
+      controller creating a temporary solver Service + Ingress per challenge and deleting it after.
+    expired_at: 2027-03-12
+  - id: KSV-0114
+    paths:
+      - "infra_cert-manager.yaml"
+    statement: >-
+      cainjector patches the caBundle of cert-manager's own webhook configurations (and CRD
+      conversion webhooks) — the mechanism that makes the webhook trusted.
+    expired_at: 2027-03-12
+
+  # ---- external-secrets 2.15.0 ----
+  - id: KSV-0041
+    paths:
+      - "infra_external-secrets.yaml"
+    statement: >-
+      ESO's function is to create/update Kubernetes Secrets from SSM (IRD-019); the
+      cert-controller writes the webhook's own TLS Secret. There is no ESO without this.
+    expired_at: 2027-03-12
+  - id: KSV-0114
+    paths:
+      - "infra_external-secrets.yaml"
+    statement: >-
+      ESO's cert-controller injects the caBundle into ESO's own validating webhook
+      configurations (and CRD conversion webhooks).
+    expired_at: 2027-03-12
+
+  # ---- kyverno chart 3.9.2 (v1.19.2) ----
+  - id: KSV-0046
+    paths:
+      - "infra_kyverno.yaml"
+    statement: >-
+      ClusterRole kyverno:migrate-resources (post-upgrade hook Job) has get/list/update on "*"
+      but ONLY within the kyverno.io and policies.kyverno.io API groups — it re-stores Kyverno's
+      own CRs after an upgrade. No core or RBAC resources.
+    expired_at: 2027-03-12
+  - id: KSV-0114
+    paths:
+      - "infra_kyverno.yaml"
+    statement: >-
+      An admission controller registers and maintains its own webhook configurations; Kyverno's
+      admission and cleanup controllers do exactly that (and remove them on uninstall).
+    expired_at: 2027-03-12
