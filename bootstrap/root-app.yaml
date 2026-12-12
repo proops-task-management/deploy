@@ -50,11 +50,18 @@ spec:
       # selfHeal: a hand-edited Application is reverted. This is what makes
       # "the repo is the source of truth" true rather than aspirational.
       selfHeal: true
-      # allowEmpty: false — if `argocd/` ever renders to nothing (a bad path, a
-      # broken kustomization), Argo REFUSES to sync rather than pruning every
-      # child. An empty render is far more likely to be a mistake than an
-      # instruction to delete the platform.
-      allowEmpty: false
+      # allowEmpty stays at its default, false: if `argocd/` ever renders to
+      # nothing (a bad path, a broken kustomization), Argo REFUSES to sync rather
+      # than pruning every child. An empty render is far more likely to be a
+      # mistake than an instruction to delete the platform.
+      #
+      # It is deliberately NOT written here (MIN-78). Argo's Go type marks it
+      # `omitempty`, so the controller drops an explicit `false` from the live
+      # object whenever it rewrites the Application (it does on every sync
+      # operation). This file is applied by Ansible as raw YAML, which put the
+      # field back on every run: a spec change, `changed=1`, and a broken
+      # second-run `changed=0` contract. Write no zero-valued (`false`, `0`, `""`)
+      # field in this file: the controller strips it and Ansible re-adds it.
     syncOptions:
       - CreateNamespace=true
       - ServerSideApply=true
