@@ -1,0 +1,37 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# Does NOT reach chart-inflated resources: Argo's destination.namespace places
+# them. Kept for plain resources added here later. Full explanation:
+# apps/frontend-service/overlays/dev/kustomization.yaml.
+namespace: dev
+
+resources:
+  - ../../base
+
+# THE IMAGE LINE IS MACHINE-OWNED. `bump-dev` in the service repo's CI runs
+# `kustomize edit set image` against THIS file after a merge to main (IRD-015).
+# Do not hand-edit newTag here: a human edit and the next CI bump would fight.
+# Seeded 2026-12-12 with the SHA of user-service's main HEAD, verified present in GHCR.
+images:
+  - name: ghcr.io/proops-task-management/user-service
+    newTag: 8fdb1339cebab4ded01819506a1779f92ced2f9c
+
+# replicas: 0 UNTIL D16 (MIN-17 decision). This service needs MySQL/Redis and
+# ESO-delivered secrets (JWT, DB password) that arrive at D15/D16. At 1 it would
+# CrashLoop on a 2-node cluster and burn ~768Mi for nothing. D16 raises it to 1
+# (ADR-003: dev is the one environment that runs full-stack).
+replicas:
+  - name: user-service
+    count: 0
+
+patches:
+  - target:
+      kind: Deployment
+      name: user-service
+    patch: |-
+      - op: add
+        path: /spec/template/spec/containers/0/env
+        value:
+          - name: ENVIRONMENT
+            value: dev

@@ -1,0 +1,39 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# Does NOT reach chart-inflated resources: Argo's destination.namespace places
+# them. Kept for plain resources added here later. Full explanation:
+# apps/frontend-service/overlays/prod/kustomization.yaml.
+namespace: prod
+
+resources:
+  - ../../base
+
+# PROMOTION TARGET, staging → prod by human PR only. The SHA landing here
+# must be one that has actually run in staging.
+images:
+  - name: ghcr.io/proops-task-management/user-service
+    newTag: placeholder
+
+# replicas: 0 by default (ADR-003): raised for a demo or promotion test.
+replicas:
+  - name: user-service
+    count: 0
+
+patches:
+  - target:
+      kind: Deployment
+      name: user-service
+    patch: |-
+      - op: add
+        path: /spec/template/spec/containers/0/env
+        value:
+          - name: ENVIRONMENT
+            value: prod
+  - target:
+      kind: Deployment
+      name: user-service
+    patch: |-
+      - op: replace
+        path: /spec/revisionHistoryLimit
+        value: 5
