@@ -1,0 +1,43 @@
+# cert-manager v1.21.3 — TLS for app ingress (Let's Encrypt, HTTP-01).
+# Source: infra/cert-manager (kustomize helmCharts — the upstream chart pin).
+#
+# NO `resources-finalizer.argocd.argoproj.io` — on purpose, and on every infra
+# Application, unlike the 15 service Applications. With the finalizer, deleting
+# this Application (by hand, or by removing this file from git, which the root
+# app's prune would do) would cascade-delete the CRDs, and deleting a CRD
+# deletes EVERY object of that kind in the cluster: all Certificates and
+# Issuers, and the TLS Secrets they manage stop renewing. Without it, removing
+# the Application orphans the running controller — recoverable by re-adding the
+# file. Tearing infra down is a deliberate act, done outside this repo.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: cert-manager
+  namespace: platform
+  annotations:
+    argocd.argoproj.io/sync-wave: "-3"
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/proops-task-management/deploy.git
+    targetRevision: main
+    path: infra/cert-manager
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: platform
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      # Server-side apply: large CRDs exceed the 256 KiB client-side
+      # last-applied annotation, and the webhook caBundle that cainjector
+      # writes is owned by cainjector's field manager — so it is not a diff.
+      # In Argo CD 3.6 this option also turns on server-side diff.
+      - ServerSideApply=true
+    retry:
+      limit: 5
+      backoff:
+        duration: 10s
+        factor: 2
+        maxDuration: 3m

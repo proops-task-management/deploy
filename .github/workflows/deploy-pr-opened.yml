@@ -74,7 +74,10 @@ env:
   HELM_VERSION: "3.22.2"       # lockstep: the operator's local helm
   KUSTOMIZE_VERSION: "5.8.1"   # lockstep: the operator's local kustomize
   KUBECONFORM_VERSION: "0.8.0" # lockstep: the operator's local kubeconform
-  KYVERNO_VERSION: "1.19.1"
+  # lockstep: infra/kyverno chart 3.9.2 = Kyverno v1.19.2 — the CLI that checks PRs
+  # runs the version the cluster runs. NOT 1.20: it no longer executes our legacy
+  # kyverno.io/v1 policies (ADR-019; migration due before D17 / MIN-21).
+  KYVERNO_VERSION: "1.19.2"
   YAMLLINT_VERSION: "1.35.1"   # lockstep: .pre-commit-config.yaml rev v1.35.1
   ACTIONLINT_VERSION: "1.7.1"  # lockstep: .pre-commit-config.yaml rev v1.7.1
   # --- appset-eval (MIN-79) ---------------------------------------------------

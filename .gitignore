@@ -11,6 +11,9 @@
 # Chart.yaml / kustomization.yaml IS the source of truth.
 charts/*/charts/
 charts/**/*.tgz
+# kustomize --enable-helm downloads each upstream chart (cert-manager, ESO,
+# Kyverno…) into a charts/ dir beside the kustomization that pins it.
+infra/**/charts/
 # NOTE: Chart.lock is intentionally NOT ignored — commit it so dependency
 # versions are reproducible across machines and CI (same rule as
 # iac-platform's .terraform.lock.hcl).

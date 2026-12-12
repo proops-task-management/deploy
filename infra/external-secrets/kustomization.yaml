@@ -1,0 +1,63 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# External Secrets Operator — the ONLY path from SSM to a Kubernetes Secret
+# (IRD-019). Delivered by argocd/apps-infra/external-secrets.yaml at sync wave -3.
+#
+# Auth is the node instance role through IMDS (IRD-019): no credential object
+# exists anywhere. That needs IMDSv2 hop limit 2 on the nodes, plus an IMDS egress
+# deny in each app namespace so only `platform` keeps that reach (ADR-018).
+#
+# Version: ESO supports only its newest minor, and 2.15 lists k8s 1.37 only; the
+# cluster runs 1.36, one minor behind — accepted and recorded in ADR-019.
+# Namespace `platform` for the same IRD-021 exclusion reason as cert-manager.
+helmCharts:
+  - name: external-secrets
+    repo: https://charts.external-secrets.io
+    version: 2.15.0
+    releaseName: external-secrets
+    namespace: platform
+    includeCRDs: true
+    skipTests: true
+    valuesInline:
+      installCRDs: true
+      # Pod-level security context (TSG-039, Trivy KSV-0118). The chart already hardens every
+      # CONTAINER (non-root, drop ALL, read-only root, seccomp); the POD level was empty, which
+      # Trivy reads as "default security context, allows root". This only restates at pod level
+      # what the containers already enforce, so it cannot change their behaviour.
+      podSecurityContext: &pod-restricted
+        enabled: true
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      # The chart ships `resources: {}` for all three components.
+      resources:
+        requests: {cpu: 10m, memory: 64Mi}
+        limits: {cpu: 200m, memory: 256Mi}
+      webhook:
+        podSecurityContext: *pod-restricted
+        resources:
+          requests: {cpu: 10m, memory: 32Mi}
+          limits: {cpu: 100m, memory: 128Mi}
+      certController:
+        podSecurityContext: *pod-restricted
+        resources:
+          requests: {cpu: 10m, memory: 64Mi}
+          limits: {cpu: 100m, memory: 256Mi}
+
+# CRD guard: Argo CD never prunes or deletes this chart's CRDs. The Application
+# has `prune: true`, so without this an accidental `includeCRDs: false`, or an
+# upstream chart dropping a CRD, would delete the CRD — and with it EVERY object
+# of that kind, cluster-wide. `Delete=false` also keeps them if a cascading
+# finalizer is ever added to the Application (argocd/apps-infra/ has none,
+# deliberately). Removing a CRD becomes a manual, deliberate step.
+patches:
+  - target:
+      kind: CustomResourceDefinition
+    patch: |-
+      apiVersion: apiextensions.k8s.io/v1
+      kind: CustomResourceDefinition
+      metadata:
+        name: any
+        annotations:
+          argocd.argoproj.io/sync-options: Prune=false,Delete=false

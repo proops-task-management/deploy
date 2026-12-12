@@ -1,0 +1,28 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# One Argo CD Application per infra component, ordered by sync wave (IRD-017
+# §Ordering). The root app-of-apps reaches this directory through
+# argocd/kustomization.yaml.
+#
+#   wave -3  cert-manager, external-secrets, kyverno   (controllers + their CRDs)
+#   wave -2  kyverno-policies
+#   wave  0  the ApplicationSet (5 services x 3 envs) — unannotated, so wave 0
+#
+# A wave only WAITS if the previous wave can be unhealthy. Since Argo CD 1.8 an
+# Application has no health of its own as seen by its parent: the root would
+# mark wave -3 "done" the moment the three Application objects exist, and wave
+# -2 would race the CRDs it needs. The health check that makes the waves real
+# is `resource.customizations.health.argoproj.io_Application` in argocd-cm,
+# delivered by iac-platform's argocd-bootstrap role — it must be live before
+# this directory first syncs.
+#
+# Landing later (D14+): kube-prometheus-stack, Loki, Tempo (-3), MySQL and
+# Redis (-1), the backup CronJob (1).
+namespace: platform
+
+resources:
+  - cert-manager.yaml
+  - external-secrets.yaml
+  - kyverno.yaml
+  - kyverno-policies.yaml
