@@ -1,0 +1,32 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# Does NOT reach chart-inflated resources: Argo's destination.namespace places
+# them. Kept for plain resources added here later. Full explanation:
+# apps/frontend-service/overlays/staging/kustomization.yaml.
+namespace: staging
+
+resources:
+  - ../../base
+
+# PROMOTION TARGET. Changed only by a HUMAN PR copying the SHA dev runs
+# (IRD-017 §Flows). Rollback is `git revert` of that PR.
+images:
+  - name: ghcr.io/proops-task-management/notification-service
+    newTag: placeholder
+
+# replicas: 0 BY DEFAULT: the 8 GB capacity compromise (ADR-003).
+replicas:
+  - name: notification-service
+    count: 0
+
+patches:
+  - target:
+      kind: Deployment
+      name: notification-service
+    patch: |-
+      - op: add
+        path: /spec/template/spec/containers/0/env
+        value:
+          - name: ENVIRONMENT
+            value: staging
