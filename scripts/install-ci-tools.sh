@@ -69,7 +69,7 @@ curl -fsSL --retry 3 -o kind \
   "https://github.com/kubernetes-sigs/kind/releases/download/v${KIND_VERSION}/kind-linux-amd64"
 sudo install -m 0755 kind "${BIN_DIR}/kind"
 
-# Same k8s minor as the kind node image and the cluster's k3s (v1.31) — kubectl
+# Same k8s minor as the kind node image and the cluster's k3s (v1.36) — kubectl
 # supports ±1 minor skew, so matching removes the question instead of answering it.
 echo "== kubectl ${KUBECTL_VERSION} =="
 curl -fsSL --retry 3 -o kubectl \

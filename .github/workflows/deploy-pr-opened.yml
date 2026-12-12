@@ -69,7 +69,9 @@ concurrency:
 # to 4.x is a deliberate, separately-verified change — not something this gate
 # should pick up silently from a runner image.
 env:
-  HELM_VERSION: "3.16.4"       # lockstep: the operator's local helm
+  # 3.22.x, not 3.16.x: Helm's version-skew table supports 1.37–1.34 for 3.22 and
+  # only 1.31–1.28 for 3.16, and the cluster runs k8s 1.36 (ADR-019, MIN-85).
+  HELM_VERSION: "3.22.2"       # lockstep: the operator's local helm
   KUSTOMIZE_VERSION: "5.8.1"   # lockstep: the operator's local kustomize
   KUBECONFORM_VERSION: "0.8.0" # lockstep: the operator's local kubeconform
   KYVERNO_VERSION: "1.19.1"
@@ -79,14 +81,15 @@ env:
   # The controller version is the one that matters: a template evaluated by a
   # different Argo CD than the cluster runs proves nothing about the cluster.
   # MECHANICALLY held in lockstep — appset-eval.sh fetches IAC_PLATFORM_PINS_URL
-  # and FAILS if iac-platform's `argocd_chart_version` differs. 7.7.10 = Argo CD v2.13.2.
-  ARGOCD_CHART_VERSION: "7.7.10"
+  # and FAILS if iac-platform's `argocd_chart_version` differs. 10.20.9 = Argo CD v3.6.6.
+  ARGOCD_CHART_VERSION: "10.20.9"
   IAC_PLATFORM_PINS_URL: "https://raw.githubusercontent.com/proops-task-management/iac-platform/main/ansible/group_vars/all.yml"
-  KIND_VERSION: "0.29.0"
-  # Digest-pinned (a tag on Docker Hub is mutable). k8s v1.31 = the cluster's k3s
-  # minor (v1.31.5+k3s1). Digest copied from the kind v0.29.0 release notes.
-  KIND_NODE_IMAGE: "kindest/node:v1.31.9@sha256:b94a3a6c06198d17f59cca8c6f486236fa05e2fb359cbd75dabbfc348a10b211"
-  KUBECTL_VERSION: "1.31.9"    # same minor as the node image
+  KIND_VERSION: "0.33.0"
+  # Digest-pinned (a tag on Docker Hub is mutable). k8s v1.36 = the cluster's k3s
+  # minor (v1.36.7+k3s1). Digest copied from the kind v0.33.0 release notes — a node
+  # image is built for one kind release, so KIND_VERSION and this line move together.
+  KIND_NODE_IMAGE: "kindest/node:v1.36.4@sha256:099e049362a1526b2db71494e1947aae99bd16290d7c895f2b7ea312e3cbfaed"
+  KUBECTL_VERSION: "1.36.8"    # same minor as the node image
 
 jobs:
   changes:
