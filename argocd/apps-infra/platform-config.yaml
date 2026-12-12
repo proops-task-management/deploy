@@ -1,0 +1,39 @@
+# Cluster-wide config that needs wave -3's CRDs: Let's Encrypt ClusterIssuers
+# and the `aws-ssm` ClusterSecretStore. Source: infra/platform-config.
+#
+# Wave -2 is the first real end-to-end check of the platform's AWS path: Argo
+# CD's built-in health check for a ClusterSecretStore reads its Ready
+# condition, and the store is Ready only if ESO reached SSM with the node role
+# through IMDS (hop limit 2, ADR-018). If that path is broken, THIS Application
+# stays Degraded and the root app stops here — before any service syncs and
+# fails on a missing Secret, which is the failure we want to see first.
+#
+# No cascading finalizer — see cert-manager.yaml.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: platform-config
+  namespace: platform
+  annotations:
+    argocd.argoproj.io/sync-wave: "-2"
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/proops-task-management/deploy.git
+    targetRevision: main
+    path: infra/platform-config
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: platform
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - ServerSideApply=true
+    retry:
+      limit: 5
+      backoff:
+        duration: 10s
+        factor: 2
+        maxDuration: 3m

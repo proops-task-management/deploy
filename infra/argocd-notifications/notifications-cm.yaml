@@ -1,0 +1,77 @@
+# Argo CD Notifications config: one service, three triggers, one subscription.
+#
+# SERVICE — Discord has no native Argo notifier; its webhook accepts a plain
+# JSON POST, so the generic `webhook` service is used.
+#
+# TRIGGERS — copied from Argo CD v3.6.6's own catalog
+# (notifications_catalog/triggers/), unchanged. The chart's catalog is not
+# installed (cm.create: false), so they must be defined here.
+#   NOTE `oncePer: ...syncResult.revision`: a message is sent once per synced
+#   REVISION. Re-syncing the same revision sends nothing. So the AC-4 proof
+#   ("a deliberate sync produces a message") is: merge any commit to main, then
+#   sync a dev Application by hand — its operation now carries a new revision.
+#   `on-deployed` was rejected: it fires for every app whose revision moved,
+#   which is all of them on every merge (one repo, one revision).
+#
+# SUBSCRIPTION — dev Applications only (label `proops.io/env: dev`, set by the
+# ApplicationSet template). staging/prod are replicas: 0 until promotion
+# (ADR-003); their events would be noise in the channel the fleet shares.
+#
+# TEMPLATES — every interpolated string goes through sprig `toJson`, so a quote
+# or newline in an error message cannot break the JSON body Discord receives,
+# and optional fields pass through sprig `default` so a missing message reads
+# "no message" instead of Go's `%!s(<nil>)`.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: argocd-notifications-cm
+data:
+  service.webhook.discord: |
+    url: $discord-webhook-url
+    headers:
+      - name: Content-Type
+        value: application/json
+
+  template.app-sync-succeeded: |
+    webhook:
+      discord:
+        method: POST
+        body: |
+          {"content": {{ printf "✅ **%s** synced `%.7s` — health %s" .app.metadata.name .app.status.sync.revision .app.status.health.status | toJson }}}
+  template.app-sync-failed: |
+    webhook:
+      discord:
+        method: POST
+        body: |
+          {"content": {{ printf "❌ **%s** sync %s at `%.7s`: %s" .app.metadata.name .app.status.operationState.phase .app.status.sync.revision (.app.status.operationState.message | default "no message") | toJson }}}
+  template.app-health-degraded: |
+    webhook:
+      discord:
+        method: POST
+        body: |
+          {"content": {{ printf "⚠️ **%s** is Degraded at `%.7s`: %s" .app.metadata.name .app.status.sync.revision (.app.status.health.message | default "no message") | toJson }}}
+
+  trigger.on-sync-succeeded: |
+    - when: app.status.operationState != nil and app.status.operationState.phase in ['Succeeded']
+      description: Application syncing has succeeded
+      send: [app-sync-succeeded]
+      oncePer: app.status.operationState?.syncResult?.revision
+  trigger.on-sync-failed: |
+    - when: app.status.operationState != nil and app.status.operationState.phase in ['Error', 'Failed']
+      description: Application syncing has failed
+      send: [app-sync-failed]
+      oncePer: app.status.operationState?.syncResult?.revision
+  trigger.on-health-degraded: |
+    - when: app.status.health.status == 'Degraded'
+      description: Application has degraded
+      send: [app-health-degraded]
+      oncePer: app.status.operationState?.syncResult?.revision
+
+  subscriptions: |
+    - recipients:
+        - discord
+      selector: proops.io/env=dev
+      triggers:
+        - on-sync-succeeded
+        - on-sync-failed
+        - on-health-degraded

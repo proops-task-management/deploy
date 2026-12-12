@@ -1,0 +1,20 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# Cluster-wide configuration that needs the wave -3 controllers' CRDs to exist:
+# cert-manager's ClusterIssuers and ESO's ClusterSecretStore. Delivered by
+# argocd/apps-infra/platform-config.yaml at sync wave -2.
+#
+# Separate from the charts on purpose: in one Application, Argo's dry-run of a
+# ClusterIssuer would run before the CRD that defines it exists, and fail the
+# whole Application. A later wave in a separate Application is what makes the
+# order real — together with the Application health check in argocd-cm
+# (iac-platform), without which a wave would not wait for the previous one.
+#
+# Plain resources only, so `namespace:` applies; every object here is
+# cluster-scoped anyway.
+namespace: platform
+
+resources:
+  - cluster-issuers.yaml
+  - cluster-secret-store.yaml

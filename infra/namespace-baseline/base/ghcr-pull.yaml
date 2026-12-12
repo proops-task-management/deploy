@@ -1,0 +1,35 @@
+# The registry pull secret every Deployment references (charts/app values
+# `imagePullSecrets: [ghcr-pull]`). GHCR is PRIVATE (ADR-013); without this
+# Secret every pod sits in ImagePullBackOff with `401` — exactly what D12 saw.
+#
+# Built by ESO from two SSM parameters (IRD-019 inventory): a CLASSIC PAT with
+# only `read:packages` — GHCR rejects fine-grained PATs, and seed-ssm.sh refuses
+# to store one. This file holds paths, never values; the repo is public.
+#
+# The template renders the exact `.dockerconfigjson` shape kubelet reads:
+# `auth` is base64("user:token"). Registry-agnostic by design — at the EKS
+# window only the host and the two remoteRefs change (ECR).
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: ghcr-pull
+spec:
+  refreshInterval: 1h
+  secretStoreRef:
+    name: aws-ssm
+    kind: ClusterSecretStore
+  target:
+    name: ghcr-pull
+    creationPolicy: Owner
+    template:
+      type: kubernetes.io/dockerconfigjson
+      engineVersion: v2
+      data:
+        .dockerconfigjson: '{"auths":{"ghcr.io":{"username":"{{ .username }}","password":"{{ .token }}","auth":"{{ printf "%s:%s" .username .token | b64enc }}"}}}'
+  data:
+    - secretKey: username
+      remoteRef:
+        key: /proops/global/ghcr/pull_username
+    - secretKey: token
+      remoteRef:
+        key: /proops/global/ghcr/pull_token

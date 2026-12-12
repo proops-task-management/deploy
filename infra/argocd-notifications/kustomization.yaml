@@ -1,0 +1,20 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# Argo CD Notifications -> Discord (MIN-17 AC-4). Delivered by
+# argocd/apps-infra/argocd-notifications.yaml at sync wave -1.
+#
+# The CONTROLLER is installed by iac-platform's argocd-bootstrap role with the
+# Argo CD chart; its CONFIG lives here. That role sets
+# `notifications.cm.create: false` and `notifications.secret.create: false`, so
+# each object below has exactly one owner — otherwise every Ansible run would
+# reset them to the chart's empty copies.
+#
+# Order matters (MIN-17): ESO Healthy (wave -3) -> store Ready (wave -2) -> this
+# Secret (wave -1) -> config. In any other order the controller starts, finds no
+# webhook URL, and silently never posts.
+namespace: platform
+
+resources:
+  - notifications-externalsecret.yaml
+  - notifications-cm.yaml
