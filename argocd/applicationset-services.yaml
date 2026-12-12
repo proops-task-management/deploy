@@ -54,6 +54,11 @@ spec:
   template:
     metadata:
       name: '{{.service}}-{{.env}}'
+      labels:
+        # Read by argocd-notifications-cm's subscription (`proops.io/env=dev`):
+        # only dev Applications post to Discord (MIN-17). Same key as the
+        # Namespace label in infra/namespace-baseline.
+        proops.io/env: '{{.env}}'
       finalizers:
         - resources-finalizer.argocd.argoproj.io
     spec:

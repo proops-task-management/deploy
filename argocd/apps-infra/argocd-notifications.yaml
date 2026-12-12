@@ -1,0 +1,36 @@
+# Argo CD Notifications config -> Discord (MIN-17 AC-4): the webhook Secret
+# (ESO from SSM) and argocd-notifications-cm. Source: infra/argocd-notifications.
+#
+# Wave -1 for the same reason as namespace-baseline: its ExternalSecret needs
+# the aws-ssm store (wave -2) Ready first. Wave -1 also means the services'
+# first sync (wave 0) is already reported to Discord.
+#
+# No cascading finalizer — see cert-manager.yaml.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: argocd-notifications
+  namespace: platform
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/proops-task-management/deploy.git
+    targetRevision: main
+    path: infra/argocd-notifications
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: platform
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - ServerSideApply=true
+    retry:
+      limit: 5
+      backoff:
+        duration: 10s
+        factor: 2
+        maxDuration: 3m

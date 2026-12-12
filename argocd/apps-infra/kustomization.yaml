@@ -6,7 +6,9 @@ kind: Kustomization
 # argocd/kustomization.yaml.
 #
 #   wave -3  cert-manager, external-secrets, kyverno   (controllers + their CRDs)
-#   wave -2  kyverno-policies
+#   wave -2  platform-config (ClusterIssuers, ClusterSecretStore), kyverno-policies
+#   wave -1  namespace-baseline (dev/staging/prod + ghcr-pull + IMDS deny),
+#            argocd-notifications (Discord) — both need the store Ready
 #   wave  0  the ApplicationSet (5 services x 3 envs) — unannotated, so wave 0
 #
 # A wave only WAITS if the previous wave can be unhealthy. Since Argo CD 1.8 an
@@ -25,4 +27,7 @@ resources:
   - cert-manager.yaml
   - external-secrets.yaml
   - kyverno.yaml
+  - platform-config.yaml
   - kyverno-policies.yaml
+  - namespace-baseline.yaml
+  - argocd-notifications.yaml

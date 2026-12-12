@@ -1,0 +1,9 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# Per-namespace objects. No `namespace:` here — each overlay (dev/staging/prod)
+# sets it. Rendered on its own this produces namespace-less objects, which is
+# only ever seen by the CI render gate.
+resources:
+  - ghcr-pull.yaml
+  - deny-imds.yaml

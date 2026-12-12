@@ -1,0 +1,37 @@
+# The three app namespaces, as tracked objects.
+#
+# The service ApplicationSet also has `CreateNamespace=true`, but that creates a
+# namespace Argo does NOT track — fine for a namespace nothing else depends on,
+# not for these: the pull secret and IMDS deny below must exist before the
+# services' first pod (wave 0), and that requires the namespaces earlier
+# (wave -1). Within one sync Argo applies Namespaces before namespaced objects,
+# so this file and the per-env objects can share an Application.
+#
+# Prune=false,Delete=false: pruning a Namespace deletes EVERYTHING inside it.
+# Removing a line here must never be how an environment is torn down.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: dev
+  labels:
+    proops.io/env: dev
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: staging
+  labels:
+    proops.io/env: staging
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: prod
+  labels:
+    proops.io/env: prod
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false

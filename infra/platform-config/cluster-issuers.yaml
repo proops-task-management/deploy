@@ -1,0 +1,43 @@
+# Let's Encrypt issuers for app ingress TLS (IRD-017; MIN-17 decision 3: HTTP-01).
+#
+# HTTP-01, not DNS-01: the challenge is answered through Traefik (k3s' bundled
+# ingress controller), so cert-manager needs NO AWS permission. DNS-01 would need
+# Route 53 write access on the node role — a wider grant for no gain while every
+# hostname is publicly reachable anyway. Real certificates are issued at D18.
+#
+# Two issuers: `letsencrypt-staging` to prove the flow without touching Let's
+# Encrypt's production rate limits (5 failed validations per hostname per hour),
+# then `letsencrypt-prod` — the default the app chart's ingress annotation names
+# (charts/app/values.yaml `ingress.clusterIssuer`).
+#
+# No `email`: Let's Encrypt no longer sends expiry notices, and the account key
+# Secret below is the only identity the ACME account needs. Nothing personal is
+# committed to this public repo.
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: letsencrypt-staging
+spec:
+  acme:
+    server: https://acme-staging-v02.api.letsencrypt.org/directory
+    privateKeySecretRef:
+      # Created by cert-manager in its own namespace (platform) on first use.
+      name: letsencrypt-staging-account-key
+    solvers:
+      - http01:
+          ingress:
+            ingressClassName: traefik
+---
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: letsencrypt-prod
+spec:
+  acme:
+    server: https://acme-v02.api.letsencrypt.org/directory
+    privateKeySecretRef:
+      name: letsencrypt-prod-account-key
+    solvers:
+      - http01:
+          ingress:
+            ingressClassName: traefik

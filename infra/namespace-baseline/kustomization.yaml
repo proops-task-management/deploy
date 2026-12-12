@@ -1,0 +1,20 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# What every app namespace needs BEFORE its first pod: the namespace itself, the
+# registry pull secret, and the IMDS egress deny. Delivered by
+# argocd/apps-infra/namespace-baseline.yaml at sync wave -1.
+#
+# One base, one tiny overlay per environment that only sets `namespace:` —
+# kustomize's namespace transformer can set ONE namespace per kustomization, so
+# three environments are three overlays, not three hand-copied files that drift.
+#
+# Adding an app namespace = one directory here + one line below. ADR-018: a
+# namespace WITHOUT the IMDS deny lets its pods read the node role's
+# credentials (every /proops/* secret). `monitoring` (D14) and `data` (D15)
+# must be added here when they arrive.
+resources:
+  - namespaces.yaml
+  - dev
+  - staging
+  - prod

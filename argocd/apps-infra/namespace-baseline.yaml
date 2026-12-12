@@ -1,0 +1,40 @@
+# Per-namespace baseline for dev/staging/prod: the Namespaces, the ghcr-pull
+# pull secret (ESO) and the IMDS egress deny (ADR-018). Source:
+# infra/namespace-baseline.
+#
+# Wave -1, not -2: an ExternalSecret only syncs once the aws-ssm store is Ready,
+# and the store is created in wave -2 (platform-config). At -1 the root waits for
+# platform-config to be Healthy — which for a ClusterSecretStore means Ready —
+# so ghcr-pull's first sync succeeds instead of erroring until ESO retries.
+# It must finish before wave 0, where the services' first pods pull images.
+#
+# No cascading finalizer — see cert-manager.yaml. The Namespaces also carry
+# Prune=false,Delete=false: nothing in Argo may delete an environment.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: namespace-baseline
+  namespace: platform
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/proops-task-management/deploy.git
+    targetRevision: main
+    path: infra/namespace-baseline
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: platform
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - ServerSideApply=true
+    retry:
+      limit: 5
+      backoff:
+        duration: 10s
+        factor: 2
+        maxDuration: 3m
