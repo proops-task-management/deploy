@@ -21,15 +21,26 @@ helmCharts:
     skipTests: true
     valuesInline:
       installCRDs: true
+      # Pod-level security context (TSG-039, Trivy KSV-0118). The chart already hardens every
+      # CONTAINER (non-root, drop ALL, read-only root, seccomp); the POD level was empty, which
+      # Trivy reads as "default security context, allows root". This only restates at pod level
+      # what the containers already enforce, so it cannot change their behaviour.
+      podSecurityContext: &pod-restricted
+        enabled: true
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
       # The chart ships `resources: {}` for all three components.
       resources:
         requests: {cpu: 10m, memory: 64Mi}
         limits: {cpu: 200m, memory: 256Mi}
       webhook:
+        podSecurityContext: *pod-restricted
         resources:
           requests: {cpu: 10m, memory: 32Mi}
           limits: {cpu: 100m, memory: 128Mi}
       certController:
+        podSecurityContext: *pod-restricted
         resources:
           requests: {cpu: 10m, memory: 64Mi}
           limits: {cpu: 100m, memory: 256Mi}

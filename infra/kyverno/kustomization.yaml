@@ -38,6 +38,37 @@ helmCharts:
         # Default true installs a Helm post-delete hook; under app-of-apps it keeps
         # the Application OutOfSync and blocks clean-up (Kyverno platform notes).
         preserve: false
+      # Pod-level security context (TSG-039, Trivy KSV-0118). The chart already hardens every
+      # CONTAINER (non-root, drop ALL, read-only root, seccomp); the POD level was empty, which
+      # Trivy reads as "default security context, allows root". This only restates at pod level
+      # what the containers already enforce, so it cannot change their behaviour.
+      admissionController:
+        podSecurityContext: &pod-restricted
+          runAsNonRoot: true
+          seccompProfile:
+            type: RuntimeDefault
+      backgroundController:
+        podSecurityContext: *pod-restricted
+        # Least privilege (TSG-039, Trivy KSV-0056). These extra write permissions
+        # (ingresses, networkpolicies, roles/rolebindings, configmaps, quotas, limitranges,
+        # resourceclaims) exist ONLY for `generate` and mutate-existing policies. This
+        # platform runs validate policies only (IRD-021), so the background controller
+        # never needs them. A future generate policy must add back exactly the kinds it
+        # generates — a reviewed change, not a default.
+        rbac:
+          coreClusterRole:
+            extraResources: []
+      cleanupController:
+        podSecurityContext: *pod-restricted
+      reportsController:
+        podSecurityContext: *pod-restricted
+      # The three Helm-hook Jobs (post-upgrade migrate-resources; pre-delete rm-webhooks and
+      # scale-to-zero, both driven by webhooksCleanup.*).
+      crds:
+        migration:
+          podSecurityContext: *pod-restricted
+      webhooksCleanup:
+        podSecurityContext: *pod-restricted
       # Controller resources: the chart's own defaults are kept (admission 384Mi
       # limit, the other three 64Mi request / 128Mi limit) — inside the ~300 Mi
       # working budget IRD-021 §Rollout allows for Kyverno.
