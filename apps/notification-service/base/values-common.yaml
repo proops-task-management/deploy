@@ -1,0 +1,49 @@
+# notification-service — values that are TRUE IN EVERY ENVIRONMENT.
+# Anything that differs per env (replicas, image SHA, env config) belongs in the
+# overlay, never here. Validated against charts/app/values.schema.json.
+
+service:
+  name: notification-service
+  port: 8083          # = targetPort on purpose: peers dial http://notification-service:8083
+  targetPort: 8083    # server.port default in application.yml
+
+image:
+  repository: ghcr.io/proops-task-management/notification-service
+  # Placeholder only. The overlay's `images:` transformer sets the immutable SHA.
+  tag: placeholder
+
+replicaCount: 1
+
+# Spring Boot 3 / Java 21. The image sets -XX:MaxRAMPercentage=75.0, so the
+# 768Mi limit yields a ~576Mi heap. The CPU limit of 1 covers JVM start-up; the
+# startupProbe below gives it a 120 s budget.
+resources:
+  requests:
+    cpu: 100m
+    memory: 384Mi
+  limits:
+    cpu: "1"
+    memory: 768Mi
+
+# Probes: the chart defaults ARE this service's endpoints
+# (/actuator/health/liveness and /readiness, management.endpoint.health.probes).
+probes:
+  port: http
+  path: /actuator/health/liveness
+  readinessPath: /actuator/health/readiness
+
+# OFF UNTIL D14 (MIN-18), even though /actuator/prometheus is exposed.
+# `enabled: true` renders a ServiceMonitor, whose CRD arrives with
+# kube-prometheus-stack at D14. Before that, Argo's pre-sync dry-run fails on the
+# unknown kind and the WHOLE Application fails to sync, Deployment included.
+# D14 flips this to true after the CRD is Healthy.
+metrics:
+  enabled: false
+
+# Flyway runs inside the application (spring.flyway.enabled), not as a PreSync
+# Job. Revisit if a migration ever needs to run before the old pods stop.
+flyway:
+  enabled: false
+
+gracefulShutdown:
+  terminationGracePeriodSeconds: 30   # > spring.lifecycle.timeout-per-shutdown-phase (20s)
