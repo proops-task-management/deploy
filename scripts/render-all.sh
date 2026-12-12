@@ -96,7 +96,7 @@ printf 'found %d render target(s)\n\n' "${#TARGETS[@]}"
 #                      silent. A validator that quietly passes what it could not
 #                      read is worse than no validator.
 CRD_CATALOG='https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json'
-K8S_VERSION="${K8S_VERSION:-1.31.0}"
+K8S_VERSION="${K8S_VERSION:-1.36.4}"   # the cluster's k3s minor (v1.36.7+k3s1) — ADR-019
 
 FAILED=()
 for target in "${TARGETS[@]}"; do

@@ -18,7 +18,7 @@
 #                   |                                        | script, lives in
 #                   |                                        | cicd-platform
 #   helm-lint       | deploy-pr-opened: chart-lint           | NO — PATH helm vs
-#                   |                                        | CI 3.16.4; accepted
+#                   |                                        | CI 3.22.2; accepted
 #   render-validate | deploy-pr-opened: render + validate    | STRUCTURAL — one
 #                   |                                        | script (see below)
 #   (no hook)       | deploy-pr-opened: appset-eval          | STRUCTURAL — one
