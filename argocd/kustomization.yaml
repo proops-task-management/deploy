@@ -13,9 +13,7 @@ namespace: platform
 
 resources:
   - applicationset-services.yaml
-  # apps-infra/ — one Application per infra component (cert-manager, ESO,
-  # Kyverno, kube-prometheus-stack, Loki, Tempo, MySQL, Redis, backup CronJob),
-  # sync-wave ordered per IRD-017. Arrives at D13/D14; the directory is
-  # deliberately not listed until it has content, because a `resources:` entry
-  # pointing at an empty or missing directory fails the render — and this
-  # repo's whole CI gate is the render.
+  # One Application per infra component, sync-wave ordered per IRD-017
+  # (cert-manager, ESO, Kyverno at -3; their config and policies at -2). The
+  # monitoring stack, data layer and backup CronJob join it from D14.
+  - apps-infra

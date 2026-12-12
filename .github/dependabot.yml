@@ -17,16 +17,14 @@
 # kustomization.yaml `helmCharts:` blocks instead (the IRD-017 tool split —
 # Kustomize inflates, Helm shapes). Dependabot does not parse those.
 #
-# So from D13, when infra/ starts carrying pinned upstream charts
-# (kube-prometheus-stack, cert-manager, ESO, Kyverno, Loki, Tempo…), THOSE PINS
-# WILL HAVE NO UPDATE SIGNAL AT ALL unless something is done. Two options, to be
-# decided before D13 lands the first pinned chart, not after:
-#   1. Renovate — its `kustomize` manager DOES understand `helmCharts:`.
-#      Costs a second bot in the org.
-#   2. A scheduled workflow that diffs each pinned version against the upstream
-#      repo's latest and opens an issue. More code, no new dependency.
-# Recorded here rather than left implicit — an unpinned-but-unwatched chart
-# version is the same shape as MIN-13's deferred decision.
+# DECIDED (MIN-17, D13): Renovate. Its `kustomize` manager reads `helmCharts:`
+# blocks, so every pinned upstream chart under infra/ (cert-manager, ESO,
+# Kyverno, and later kube-prometheus-stack, Loki, Tempo) gets a bump PR. The
+# alternative — a scheduled workflow that diffs pins against upstream and opens
+# an issue — was more code to own for the same signal.
+# Renovate is ENABLED under MIN-18 AC-3, not here. Until then the infra chart
+# pins have no update signal — a known, time-boxed gap, not an oversight.
+# Dependabot stays for github-actions: one bot per ecosystem, no overlap.
 version: 2
 updates:
   - package-ecosystem: "github-actions"

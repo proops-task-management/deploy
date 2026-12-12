@@ -1,0 +1,44 @@
+# Kyverno v1.19.2 (chart 3.9.2) — admission policy engine (IRD-021). Pinned
+# BELOW the current minor on purpose; infra/kyverno/kustomization.yaml says why
+# (1.20 no longer executes kyverno.io/v1 policies — ADR-019, MIN-71).
+# Source: infra/kyverno — the controllers only. The policies are a separate
+# Application at wave -2 (kyverno-policies.yaml), because they need these CRDs.
+#
+# No cascading finalizer — see cert-manager.yaml. Kyverno's chart has its own
+# pre-delete hooks that remove its webhooks; an accidental cascade would still
+# take every ClusterPolicy and PolicyReport with the CRDs.
+#
+# Kyverno's Argo CD platform notes, applied:
+#   - ServerSideApply=true (its CRDs are too large for client-side apply)
+#   - server-side diff (implied by ServerSideApply in Argo CD 3.6)
+#   - ignore aggregated ClusterRoles — set globally in argocd-cm
+#     (`resource.compareoptions`, iac-platform), not per Application
+#   - config.preserve=false (infra/kyverno/kustomization.yaml)
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: kyverno
+  namespace: platform
+  annotations:
+    argocd.argoproj.io/sync-wave: "-3"
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/proops-task-management/deploy.git
+    targetRevision: main
+    path: infra/kyverno
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: platform
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - ServerSideApply=true
+    retry:
+      limit: 5
+      backoff:
+        duration: 10s
+        factor: 2
+        maxDuration: 3m

@@ -1,0 +1,60 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# Kyverno — the admission controller. Delivered by argocd/apps-infra/kyverno.yaml
+# at sync wave -3. The POLICIES are a separate Application (kyverno-policies,
+# wave -2) with a directory source on ./policies, so this file deliberately does
+# not list them: a policy reaches the cluster by existing in that directory.
+#
+# WHY 1.19 AND NOT 1.20 (decided 2026-12-12, MIN-17; recorded in ADR-019):
+# Kyverno 1.20 no longer EXECUTES legacy `kyverno.io/v1` ClusterPolicy objects
+# (release notes: legacy execution removed from the admission, background and
+# reports controllers; the CLI refuses them in `apply`/`test`). All four policies
+# in ./policies are that type. On 1.20 they would sit in the cluster doing
+# nothing and the CI `policy` gate would stop running — the security gate would
+# switch off silently. 1.19 lists k8s 1.33–1.36 (the cluster runs 1.36) but no
+# longer receives community patches (superseded by 1.20 on 2026-11-08); that is
+# a time-boxed exception, closed by migrating ./policies to `ValidatingPolicy`
+# (CEL) and moving to 1.20 BEFORE the D17 Enforce flip (MIN-21).
+#
+# Version lockstep: the CI `policy` job runs the kyverno CLI against the same
+# policy files, so deploy-pr-opened.yml's KYVERNO_VERSION equals this chart's
+# appVersion (v1.19.2).
+#
+# Settings below follow Kyverno's own "Notes for ArgoCD users" (platform-notes):
+# ServerSideApply on the Application (which in Argo CD 3.6 also turns on
+# Server-Side Diff), aggregated-ClusterRole drift ignored in argocd-cm
+# (iac-platform), and config.preserve=false.
+helmCharts:
+  - name: kyverno
+    repo: https://kyverno.github.io/kyverno/
+    version: 3.9.2
+    releaseName: kyverno
+    namespace: platform
+    includeCRDs: true
+    skipTests: true
+    valuesInline:
+      config:
+        # Default true installs a Helm post-delete hook; under app-of-apps it keeps
+        # the Application OutOfSync and blocks clean-up (Kyverno platform notes).
+        preserve: false
+      # Controller resources: the chart's own defaults are kept (admission 384Mi
+      # limit, the other three 64Mi request / 128Mi limit) — inside the ~300 Mi
+      # working budget IRD-021 §Rollout allows for Kyverno.
+
+# CRD guard: Argo CD never prunes or deletes this chart's CRDs. The Application
+# has `prune: true`, so without this an accidental `includeCRDs: false`, or an
+# upstream chart dropping a CRD, would delete the CRD — and with it EVERY object
+# of that kind, cluster-wide. `Delete=false` also keeps them if a cascading
+# finalizer is ever added to the Application (argocd/apps-infra/ has none,
+# deliberately). Removing a CRD becomes a manual, deliberate step.
+patches:
+  - target:
+      kind: CustomResourceDefinition
+    patch: |-
+      apiVersion: apiextensions.k8s.io/v1
+      kind: CustomResourceDefinition
+      metadata:
+        name: any
+        annotations:
+          argocd.argoproj.io/sync-options: Prune=false,Delete=false

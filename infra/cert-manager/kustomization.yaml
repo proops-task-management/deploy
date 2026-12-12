@@ -1,0 +1,75 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# cert-manager — issues the TLS certificates for app ingress (IRD-017 §Layout).
+# Delivered by argocd/apps-infra/cert-manager.yaml at sync wave -3.
+#
+# Pinned with helmCharts: (Kustomize inflates, Helm shapes — IRD-017 tool split),
+# which is also the form Renovate's `kustomize` manager reads (MIN-17 decision 1;
+# Renovate itself is enabled under MIN-18).
+#
+# Version chosen against the platform's k8s minor (ADR-019): cert-manager 1.21
+# supports 1.33–1.36, and the cluster runs 1.36.
+#
+# Namespace `platform`, not `cert-manager`: IRD-021 §Rollout excludes kube-system,
+# platform and monitoring from every Kyverno rule, so the D17 Enforce flip cannot
+# block the controller that every Ingress depends on (MIN-73 comment on MIN-17).
+helmCharts:
+  - name: cert-manager
+    repo: https://charts.jetstack.io
+    version: v1.21.3
+    releaseName: cert-manager
+    namespace: platform
+    includeCRDs: true
+    skipTests: true
+    valuesInline:
+      crds:
+        # The CRDs live in this chart's templates, gated by this flag (default false).
+        enabled: true
+        # Adds `helm.sh/resource-policy: keep`. Argo does not read that annotation,
+        # which is why the Application carries no cascading finalizer instead: a
+        # deleted Application must not take every Certificate in the cluster with it.
+        keep: true
+      global:
+        leaderElection:
+          # Default is kube-system. Keep every cert-manager object, its lease
+          # included, inside the one namespace this component owns.
+          namespace: platform
+      # The chart ships `resources: {}` for every component. Sized for the 2-node
+      # t3.medium budget; cert-manager is mostly idle between issuances.
+      resources:
+        requests: {cpu: 10m, memory: 64Mi}
+        limits: {cpu: 200m, memory: 256Mi}
+      webhook:
+        resources:
+          requests: {cpu: 10m, memory: 32Mi}
+          limits: {cpu: 100m, memory: 128Mi}
+      cainjector:
+        resources:
+          requests: {cpu: 10m, memory: 64Mi}
+          limits: {cpu: 200m, memory: 256Mi}
+      # Kept ON deliberately: a post-install hook Job that waits until the webhook
+      # answers. Argo maps it to a PostSync hook, so this Application turns Healthy
+      # only once a ClusterIssuer can actually be admitted — which is exactly what
+      # wave -2 (platform-config) needs.
+      startupapicheck:
+        resources:
+          requests: {cpu: 10m, memory: 32Mi}
+          limits: {cpu: 100m, memory: 64Mi}
+
+# CRD guard: Argo CD never prunes or deletes this chart's CRDs. The Application
+# has `prune: true`, so without this an accidental `includeCRDs: false`, or an
+# upstream chart dropping a CRD, would delete the CRD — and with it EVERY object
+# of that kind, cluster-wide. `Delete=false` also keeps them if a cascading
+# finalizer is ever added to the Application (argocd/apps-infra/ has none,
+# deliberately). Removing a CRD becomes a manual, deliberate step.
+patches:
+  - target:
+      kind: CustomResourceDefinition
+    patch: |-
+      apiVersion: apiextensions.k8s.io/v1
+      kind: CustomResourceDefinition
+      metadata:
+        name: any
+        annotations:
+          argocd.argoproj.io/sync-options: Prune=false,Delete=false

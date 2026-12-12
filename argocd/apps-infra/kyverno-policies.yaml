@@ -1,0 +1,46 @@
+# The 4 cluster policies (IRD-021): disallow-latest-tag, pod-security-baseline,
+# require-probes, require-resources — all `validationFailureAction: Audit`
+# until D17. Source: infra/kyverno/policies.
+#
+# A plain DIRECTORY source, not kustomize, on purpose. That directory is
+# dual-purpose (deploy/CLAUDE.md): Argo installs it, and the CI `policy` job
+# points `kyverno apply` at the same files. A kustomization.yaml dropped in
+# there would be read by the Kyverno CLI as one more policy document. One copy,
+# two readers, no drift.
+#
+# Wave -2: Kyverno's CRDs (wave -3) must exist first, and the policies must be
+# in place before the services (wave 0) are admitted, so their first pods are
+# already audited.
+#
+# No cascading finalizer — see cert-manager.yaml. Removing a policy is a git
+# change to the directory (prune), not a deletion of this Application.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: kyverno-policies
+  namespace: platform
+  annotations:
+    argocd.argoproj.io/sync-wave: "-2"
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/proops-task-management/deploy.git
+    targetRevision: main
+    path: infra/kyverno/policies
+    directory:
+      recurse: false
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: platform
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - ServerSideApply=true
+    retry:
+      limit: 5
+      backoff:
+        duration: 10s
+        factor: 2
+        maxDuration: 3m
