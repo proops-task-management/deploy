@@ -10,7 +10,11 @@ type: application
 
 # Bumping this version is a PLATFORM-WIDE rollout across all 5 services.
 # Deliberate act — never bump it as a side effect of a service change (IRD-017).
-version: 0.1.0
+# 0.1.1 (MIN-17): externalsecret.yaml moved to external-secrets.io/v1. The only
+# rendered change is the `helm.sh/chart` label — but that label is in the POD
+# TEMPLATE, so even this bump restarts every pod of every service once (verified
+# by diffing all 20 renders). Taken at D13, when no service is running yet.
+version: 0.1.1
 
 # Not meaningful here: each service pins its own image tag via the overlay's
 # `images:` (immutable SHA). Kept at 1.0.0 so `helm lint` stays quiet.

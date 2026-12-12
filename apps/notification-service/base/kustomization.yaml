@@ -1,0 +1,12 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# Kustomize INFLATES the shared chart; it does not template it. Ordering is NOT
+# expressed here: Argo CD sync waves own that (IRD-017).
+helmGlobals:
+  chartHome: ../../../charts
+
+helmCharts:
+  - name: app
+    releaseName: notification-service
+    valuesFile: values-common.yaml

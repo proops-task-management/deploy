@@ -1,7 +1,11 @@
 {{- if .Values.metrics.enabled }}
 # Requires the prometheus-operator CRDs, which arrive with kube-prometheus-stack
 # at D14 (sync wave -3). Rendering it earlier is harmless for `kustomize build`
-# — Argo will simply report it OutOfSync until the CRD exists.
+# but NOT for Argo (corrected 2026-12-12, MIN-17): Argo dry-runs every resource
+# before a sync, an unknown kind fails that dry-run, and the WHOLE Application
+# fails to sync, Deployment included. So `metrics.enabled` stays false in every
+# service until the CRD is Healthy (D14). Sync waves cannot fix this: they order
+# resources inside one Application, and the CRD lives in a different one.
 apiVersion: monitoring.coreos.com/v1
 kind: ServiceMonitor
 metadata:
