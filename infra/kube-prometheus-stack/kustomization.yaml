@@ -152,6 +152,12 @@ helmCharts:
           resources:
             requests: {cpu: 10m, memory: 96Mi}
             limits: {cpu: 100m, memory: 192Mi}
+          # The chart defaults the dashboard sidecar to searchNamespace: ALL, but
+          # rbac.namespaced above grants a Role in `monitoring` only: a cluster-wide
+          # list returns 403 and the sidecar exits (TSG-045). Dashboards live in
+          # `monitoring` (IRD-020), so search there and nowhere else.
+          dashboards:
+            searchNamespace: monitoring
         # Prometheus (uid `prometheus`) and Alertmanager are provisioned by the
         # chart's datasource sidecar. Loki and Tempo are added here, wired to
         # each other in both directions (IRD-020: trace <-> logs correlation).
