@@ -27,6 +27,18 @@
       enabled: false,
     },
     {
+      // Kyverno chart 3.10 = Kyverno 1.20, which no longer EXECUTES legacy
+      // kyverno.io/v1 ClusterPolicy objects; all four policies in
+      // infra/kyverno/policies/ are that kind. The upgrade would turn admission
+      // control off with every gate green (PR #21, rejected 2026-12-13).
+      // ADR-019 amendment 2026-12-12: stay on 1.19 until MIN-71 migrates them to
+      // ValidatingPolicy (CEL). MIN-71 removes this rule in the same change.
+      description: "Hold Kyverno below 1.20 until MIN-71 (ADR-019 amendment)",
+      matchDatasources: ["helm"],
+      matchPackageNames: ["kyverno"],
+      allowedVersions: "<3.10.0",
+    },
+    {
       // One PR per chart and per major: a major chart bump (kube-prometheus-
       // stack ships one every few weeks) often renames values, and is read on
       // its own.
