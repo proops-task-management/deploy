@@ -1,0 +1,92 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# Loki — log store, ONE process (Monolithic mode) on a filesystem PVC (IRD-020).
+# Delivered by argocd/apps-infra/loki.yaml at sync wave -1. Fed by Alloy
+# (infra/alloy); queried by Grafana (datasource uid `loki`).
+#
+# Chart source: grafana-community/helm-charts. The grafana/loki chart in
+# grafana/helm-charts became Enterprise-only (GEL) when the community chart
+# moved out in 2026-03; this is the same chart line, maintained there.
+#
+# Filesystem storage, not S3: no AWS credential is needed, so the hop-limit-1
+# IMDS rule (ADR-018 amendment) does not touch Loki. The data dies with the node
+# (local-path), which the per-window rebuild makes a non-issue.
+#
+# RAM budget (IRD-020): ~300 Mi.
+namespace: monitoring
+
+helmCharts:
+  - name: loki
+    repo: https://grafana-community.github.io/helm-charts
+    version: 22.0.1
+    releaseName: loki
+    namespace: monitoring
+    skipTests: true
+    valuesInline:
+      deploymentMode: Monolithic
+      loki:
+        # One tenant. Multi-tenancy needs an auth proxy in front, and there is
+        # one team here.
+        auth_enabled: false
+        commonConfig:
+          replication_factor: 1
+        storage:
+          type: filesystem
+        schemaConfig:
+          configs:
+            - from: "2026-12-01"
+              store: tsdb
+              object_store: filesystem
+              schema: v13
+              index:
+                prefix: index_
+                period: 24h
+        # 7-day retention, enforced by the compactor.
+        limits_config:
+          retention_period: 168h
+        compactor:
+          retention_enabled: true
+          delete_request_store: filesystem
+        analytics:
+          reporting_enabled: false
+      singleBinary:
+        replicas: 1
+        # The rules sidecar watches ConfigMaps cluster-wide for Loki ruler
+        # rules. Log-based alerts are not in the IRD-020 catalog; off saves a
+        # container and a cluster-wide read on ConfigMaps.
+        sidecar: false
+        resources:
+          requests: {cpu: 100m, memory: 192Mi}
+          limits: {cpu: "1", memory: 384Mi}
+        persistence:
+          enabled: true
+          size: 5Gi
+          storageClass: local-path
+      # Monolithic mode: the scalable targets stay at zero.
+      read:
+        replicas: 0
+      write:
+        replicas: 0
+      backend:
+        replicas: 0
+      # nginx in front of Loki only matters with several targets or auth.
+      gateway:
+        enabled: false
+      # The memcached caches are sized for large clusters (GiB each).
+      chunksCache:
+        enabled: false
+      resultsCache:
+        enabled: false
+      # Canary and test pods are synthetic load; not on a 1-node budget.
+      lokiCanary:
+        enabled: false
+      test:
+        enabled: false
+      sidecar:
+        rules:
+          enabled: false
+      # Scraped by Prometheus, so MonitoringSelfHealth sees Loki go down.
+      monitoring:
+        serviceMonitor:
+          enabled: true

@@ -1,0 +1,155 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# Grafana Alloy — ships every pod's logs to Loki (IRD-020's log agent).
+# Delivered by argocd/apps-infra/alloy.yaml at sync wave -1.
+#
+# Alloy, not Promtail (IRD-020 amended at D14): Promtail is deprecated and
+# reached end of life; Grafana's replacement is Alloy, and the promtail chart
+# has no successor in grafana-community/helm-charts.
+#
+# ONE replica (a Deployment), reading logs through the Kubernetes API
+# (`loki.source.kubernetes`), not a DaemonSet reading /var/log/pods. Reading
+# through the API needs no hostPath mount and no root, so this pod gets the same
+# restricted security context as everything else. The cost is load on the API
+# server, which is negligible at this size (a handful of pods). With several
+# replicas, each would tail EVERY pod and Loki would store every line twice;
+# scale out only with `alloy.clustering` on.
+#
+# Labels (IRD-020: keep each label's values bounded): namespace, service (the
+# app.kubernetes.io/name pod label), container, and `level` parsed from the JSON
+# lines of the app namespaces only. The pod name changes on every rollout, so it
+# is stored as structured metadata (searchable, not indexed) instead of a label.
+#
+# RAM budget (IRD-020): ~100 Mi.
+namespace: monitoring
+
+helmCharts:
+  - name: alloy
+    repo: https://grafana.github.io/helm-charts
+    version: 1.16.1
+    releaseName: alloy
+    namespace: monitoring
+    valuesInline:
+      # Pod level (Trivy KSV-0118): restates at pod level what the container
+      # securityContext below enforces, same fix as ESO in TSG-039.
+      global:
+        podSecurityContext:
+          runAsNonRoot: true
+          seccompProfile:
+            type: RuntimeDefault
+      # The PodLogs CRD is for a different discovery mode; not used here.
+      crds:
+        create: false
+      # Least privilege: the chart's default ClusterRole covers every Alloy
+      # component (Secrets, ConfigMaps, nodes, ServiceMonitors…). This pipeline
+      # only discovers pods and reads their logs (Trivy KSV-0041: no Secrets).
+      # Both lists must stay NON-empty: chart 1.16.1's rbac.yaml prints them one
+      # after the other, and an empty list renders as a stray `[]` that breaks
+      # the ClusterRole's YAML. Hence one rule split across the two.
+      rbac:
+        rules:
+          - apiGroups: [""]
+            resources: ["pods", "pods/log"]
+            verbs: ["get", "list", "watch"]
+        clusterRules:
+          - apiGroups: [""]
+            resources: ["namespaces"]
+            verbs: ["get", "list", "watch"]
+      controller:
+        type: deployment
+        replicas: 1
+        volumes:
+          extra:
+            - name: alloy-data
+              emptyDir:
+                sizeLimit: 256Mi
+      alloy:
+        enableReporting: false
+        # Uid 473 is the non-root `alloy` user the image ships with.
+        securityContext:
+          runAsNonRoot: true
+          runAsUser: 473
+          runAsGroup: 473
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop: [ALL]
+          seccompProfile:
+            type: RuntimeDefault
+        # storagePath (/tmp/alloy) must be writable: positions, WAL.
+        mounts:
+          extra:
+            - name: alloy-data
+              mountPath: /tmp/alloy
+        resources:
+          requests: {cpu: 50m, memory: 96Mi}
+          limits: {cpu: 500m, memory: 192Mi}
+        configMap:
+          content: |
+            // Every pod in the cluster.
+            discovery.kubernetes "pods" {
+              role = "pod"
+            }
+
+            discovery.relabel "pods" {
+              targets = discovery.kubernetes.pods.targets
+
+              rule {
+                source_labels = ["__meta_kubernetes_namespace"]
+                target_label  = "namespace"
+              }
+              rule {
+                source_labels = ["__meta_kubernetes_pod_label_app_kubernetes_io_name"]
+                target_label  = "service"
+              }
+              rule {
+                source_labels = ["__meta_kubernetes_pod_container_name"]
+                target_label  = "container"
+              }
+              rule {
+                source_labels = ["__meta_kubernetes_pod_name"]
+                target_label  = "pod"
+              }
+            }
+
+            // Tails through the API server: no hostPath, no root.
+            loki.source.kubernetes "pods" {
+              targets    = discovery.relabel.pods.output
+              forward_to = [loki.process.pods.receiver]
+            }
+
+            loki.process "pods" {
+              forward_to = [loki.write.default.receiver]
+
+              // The services log JSON (logstash-logback-encoder). Only their
+              // namespaces are parsed, and only `level` becomes a label.
+              stage.match {
+                selector = "{namespace=~\"dev|staging|prod\"}"
+
+                stage.json {
+                  expressions = { level = "level" }
+                }
+                stage.labels {
+                  values = { level = "" }
+                }
+              }
+
+              // Pod name: structured metadata, not an index label.
+              stage.structured_metadata {
+                values = { pod = "" }
+              }
+              stage.label_drop {
+                values = ["pod"]
+              }
+            }
+
+            loki.write "default" {
+              endpoint {
+                url = "http://loki.monitoring.svc:3100/loki/api/v1/push"
+              }
+            }
+      configReloader:
+        resources:
+          requests: {cpu: 10m, memory: 32Mi}
+          limits: {cpu: 100m, memory: 64Mi}
