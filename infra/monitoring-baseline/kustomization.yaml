@@ -1,0 +1,19 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# The `monitoring` namespace and its IMDS deny (ADR-018), delivered by
+# argocd/apps-infra/monitoring-baseline.yaml at sync wave -2.
+#
+# Wave -2, one before the four monitoring charts (-1): an Application cannot sync
+# namespaced objects into a namespace that does not exist yet, and Applications in
+# the SAME wave sync in parallel. Nothing here needs ESO, so -2 is safe. The
+# Grafana admin ExternalSecret, which DOES need the aws-ssm store, lives in
+# infra/kube-prometheus-stack at -1, after platform-config (-2) is Healthy.
+#
+# Not in namespace-baseline: that base also carries the GHCR pull secret, which
+# no monitoring image needs (all upstream, public registries).
+namespace: monitoring
+
+resources:
+  - namespace.yaml
+  - ../namespace-baseline/imds-deny

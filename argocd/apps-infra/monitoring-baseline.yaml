@@ -1,0 +1,37 @@
+# The monitoring namespace + its IMDS deny (ADR-018). Source:
+# infra/monitoring-baseline.
+#
+# Wave -2, one before the four monitoring charts (-1): they sync namespaced
+# objects into `monitoring`, so it must exist first. Nothing here needs ESO,
+# which is why it can share wave -2 with platform-config.
+#
+# No cascading finalizer — see cert-manager.yaml. The Namespace also carries
+# Prune=false,Delete=false: removing this Application never deletes the PVCs.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: monitoring-baseline
+  namespace: platform
+  annotations:
+    argocd.argoproj.io/sync-wave: "-2"
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/proops-task-management/deploy.git
+    targetRevision: main
+    path: infra/monitoring-baseline
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: monitoring
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - ServerSideApply=true
+    retry:
+      limit: 5
+      backoff:
+        duration: 10s
+        factor: 2
+        maxDuration: 3m
