@@ -1,0 +1,33 @@
+# Tempo 3.1 (grafana-community chart 3.2.2), single binary, filesystem PVC,
+# OTLP receivers (IRD-020). Source: infra/tempo. Wave -1: up before the
+# services send their first span.
+#
+# No cascading finalizer — see cert-manager.yaml.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: tempo
+  namespace: platform
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/proops-task-management/deploy.git
+    targetRevision: main
+    path: infra/tempo
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: monitoring
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - ServerSideApply=true
+    retry:
+      limit: 5
+      backoff:
+        duration: 10s
+        factor: 2
+        maxDuration: 3m

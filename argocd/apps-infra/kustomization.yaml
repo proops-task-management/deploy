@@ -11,7 +11,7 @@ kind: Kustomization
 #   wave -1  namespace-baseline (dev/staging/prod + ghcr-pull + IMDS deny),
 #            argocd-notifications (Discord) — both need the store Ready;
 #            kube-prometheus-stack (Grafana admin via ESO; the ServiceMonitor CRD
-#            before wave 0)
+#            before wave 0), loki, tempo, alloy
 #   wave  0  the ApplicationSet (5 services x 3 envs) — unannotated, so wave 0
 #
 # A wave only WAITS if the previous wave can be unhealthy. Since Argo CD 1.8 an
@@ -22,8 +22,7 @@ kind: Kustomization
 # delivered by iac-platform's argocd-bootstrap role — it must be live before
 # this directory first syncs.
 #
-# Landing later: Loki, Tempo, Alloy (-1, D14); MySQL and Redis (-1), the backup
-# CronJob (1) (D15+).
+# Landing later (D15+): MySQL and Redis (-1), the backup CronJob (1).
 namespace: platform
 
 resources:
@@ -36,3 +35,6 @@ resources:
   - argocd-notifications.yaml
   - monitoring-baseline.yaml
   - kube-prometheus-stack.yaml
+  - loki.yaml
+  - tempo.yaml
+  - alloy.yaml

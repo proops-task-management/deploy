@@ -1,0 +1,56 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# Tempo — trace store, one process on a filesystem PVC (IRD-020). Delivered by
+# argocd/apps-infra/tempo.yaml at sync wave -1. The services send OTLP here from
+# D20 (sampling 10%); Grafana queries it (datasource uid `tempo`).
+#
+# Chart source: grafana-community/helm-charts. The grafana/tempo chart was
+# deprecated after the community charts moved out (2026-01). Tempo 3.x has no
+# ingester or compactor in monolithic mode: the chart wires `live_store`,
+# `backend_scheduler` and `backend_worker`, and `tempo.retention` becomes the
+# backend scheduler's block retention.
+#
+# RAM budget (IRD-020): ~250 Mi.
+namespace: monitoring
+
+helmCharts:
+  - name: tempo
+    repo: https://grafana-community.github.io/helm-charts
+    version: 3.2.2
+    releaseName: tempo
+    namespace: monitoring
+    valuesInline:
+      tempo:
+        # Traces are for debugging what is happening NOW; the cluster lives
+        # for one metered window. Matches the chart default, stated on purpose.
+        retention: 24h
+        reportingEnabled: false
+        # OTLP only (IRD-020): the services use the OTel bridge. The chart's
+        # default Jaeger receivers would open four more ports nothing uses.
+        receivers:
+          otlp:
+            protocols:
+              grpc:
+                endpoint: "0.0.0.0:4317"
+              http:
+                endpoint: "0.0.0.0:4318"
+        resources:
+          requests: {cpu: 50m, memory: 128Mi}
+          limits: {cpu: 500m, memory: 320Mi}
+        # Container level. The chart's pod-level `securityContext` already runs
+        # as uid 10001, non-root; this adds what Trivy and IRD-021 expect of
+        # every container. Tempo writes only under /var/tempo (the PVC).
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop: [ALL]
+          seccompProfile:
+            type: RuntimeDefault
+      persistence:
+        enabled: true
+        size: 3Gi
+        storageClassName: local-path
+      serviceMonitor:
+        enabled: true
