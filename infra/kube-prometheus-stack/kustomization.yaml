@@ -144,10 +144,14 @@ helmCharts:
         resources:
           requests: {cpu: 50m, memory: 128Mi}
           limits: {cpu: 500m, memory: 256Mi}
+        # k8s-sidecar 2.x reaches ~98 MB RSS at startup: a 96Mi limit OOM-killed
+        # both sidecars before they logged a line (TSG-043). The request matches
+        # the measured footprint so the scheduler counts it; the limit is 2x
+        # headroom until `kubectl top` gives a steady-state number to right-size.
         sidecar:
           resources:
-            requests: {cpu: 10m, memory: 48Mi}
-            limits: {cpu: 100m, memory: 96Mi}
+            requests: {cpu: 10m, memory: 96Mi}
+            limits: {cpu: 100m, memory: 192Mi}
         # Prometheus (uid `prometheus`) and Alertmanager are provisioned by the
         # chart's datasource sidecar. Loki and Tempo are added here, wired to
         # each other in both directions (IRD-020: trace <-> logs correlation).
