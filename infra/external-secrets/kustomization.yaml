@@ -5,8 +5,13 @@ kind: Kustomization
 # (IRD-019). Delivered by argocd/apps-infra/external-secrets.yaml at sync wave -3.
 #
 # Auth is the node instance role through IMDS (IRD-019): no credential object
-# exists anywhere. That needs IMDSv2 hop limit 2 on the nodes, plus an IMDS egress
-# deny in each app namespace so only `platform` keeps that reach (ADR-018).
+# exists anywhere. The nodes run IMDSv2 with hop limit 1 (ADR-018 amendment,
+# MIN-86, TSG-040), so an IMDS reply cannot reach ANY pod network namespace.
+# Only the ESO CONTROLLER (the one component that calls AWS) runs on the host
+# network, 0 hops from IMDS. The webhook and cert-controller never call AWS and
+# stay on the pod network. `deny-imds` in each app namespace stays as defence in
+# depth. Why not hop limit 2 + the deny alone: kube-router programs NetworkPolicy
+# AFTER a pod starts, so a new pod reached IMDS in its first seconds (TSG-040).
 #
 # Version: ESO supports only its newest minor, and 2.15 lists k8s 1.37 only; the
 # cluster runs 1.36, one minor behind — accepted and recorded in ADR-019.
@@ -34,6 +39,25 @@ helmCharts:
       resources:
         requests: {cpu: 10m, memory: 64Mi}
         limits: {cpu: 200m, memory: 256Mi}
+      # ---- Controller on the host network (MIN-86, ADR-018 amendment) ----
+      # Top-level `hostNetwork` is the CONTROLLER only; `webhook.hostNetwork` and
+      # `certController.hostNetwork` stay at the chart default `false`.
+      hostNetwork: true
+      # Without this a host-network pod uses the NODE's resolv.conf and cannot
+      # resolve cluster Service names.
+      dnsPolicy: ClusterFirstWithHostNet
+      # On the host network the metrics listener binds a NODE port. The chart default
+      # 8080 is a common default for other software, so the port is pinned to one that
+      # no node component uses: k3s 6443/6444/10248-10259, flannel 8472/udp, Traefik
+      # 80/443, node-exporter 9100 (D14), fleet.py 9999 (D21). The SG opens none of
+      # these to the internet. The health server (--live-addr) is off: both probes are
+      # disabled, so no second port is opened. One replica only: a second replica on
+      # the same node would fail to bind this port.
+      metrics:
+        listen:
+          port: 18080
+        service:
+          port: 18080
       webhook:
         podSecurityContext: *pod-restricted
         resources:

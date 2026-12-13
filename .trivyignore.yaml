@@ -12,7 +12,8 @@
 #
 # What belongs here: RBAC a third-party CONTROLLER needs to do its job — cert-manager writes TLS
 # Secrets, ESO writes Secrets, both inject CA bundles into webhook configurations. Removing it
-# breaks the controller. What does NOT belong here: anything fixable in our values. KSV-0118
+# breaks the controller. Also a pod-spec privilege a decision record requires: KSV-0009 (host
+# network) on the ESO controller, ADR-018 amendment. What does NOT belong here: anything fixable in our values. KSV-0118
 # (pod securityContext) and Kyverno's background-controller KSV-0056 were FIXED in values, not
 # excepted (TSG-039).
 #
@@ -58,6 +59,17 @@ misconfigurations:
       ESO's cert-controller injects the caBundle into ESO's own validating webhook
       configurations (and CRD conversion webhooks).
     expired_at: 2027-03-12
+  - id: KSV-0009
+    paths:
+      - "infra_external-secrets.yaml"
+    statement: >-
+      Host network on the ESO CONTROLLER only (MIN-86, ADR-018 amendment, TSG-040). The nodes run
+      IMDSv2 with hop limit 1, so no pod-network pod can reach IMDS. That closes the race where a
+      new pod read the node role before kube-router programmed `deny-imds`. ESO authenticates to
+      SSM with the node role (IRD-019), so its controller must run 0 hops from IMDS. The webhook
+      and cert-controller stay on the pod network. Re-read on expiry: ESO moving to IRSA in the
+      EKS window (IRD-023) removes the need.
+    expired_at: 2027-03-13
 
   # ---- kyverno chart 3.9.2 (v1.19.2) ----
   - id: KSV-0046
