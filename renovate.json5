@@ -1,0 +1,54 @@
+// Renovate for the deploy repo: upstream Helm chart pins ONLY (IRD-017 §Sync
+// policy, decided MIN-17, enabled MIN-18).
+//
+// Why Renovate and not Dependabot: the infra charts are pinned in
+// kustomization.yaml `helmCharts:` blocks (Kustomize inflates, Helm shapes;
+// IRD-017). Dependabot's helm ecosystem reads Chart.yaml `dependencies:` only,
+// so those pins had no update signal. Dependabot keeps github-actions
+// (.github/dependabot.yml): one bot per ecosystem, no overlap.
+//
+// Every bump is a normal PR through the same gates as a human change (render,
+// policy, Trivy config, gitleaks) and a human review. Nothing automerges: a
+// chart bump here changes what runs on the cluster minutes after merge.
+{
+  $schema: "https://docs.renovatebot.com/renovate-schema.json",
+  extends: ["config:recommended"],
+
+  // The kustomize manager is the only one on. It reads `helmCharts:` (helm
+  // datasource) AND the `images:` transformer in apps/*/overlays (docker
+  // datasource). Those image tags are immutable SHAs that CI writes when it
+  // promotes a build (IRD-017); a bot proposing them would fight CI.
+  enabledManagers: ["kustomize"],
+  packageRules: [
+    {
+      description: "App image tags are CI-promoted SHAs, never bot-bumped",
+      matchManagers: ["kustomize"],
+      matchDatasources: ["docker"],
+      enabled: false,
+    },
+    {
+      // One PR per chart and per major: a major chart bump (kube-prometheus-
+      // stack ships one every few weeks) often renames values, and is read on
+      // its own.
+      description: "Majors are labelled so review knows to read the upgrade notes",
+      matchUpdateTypes: ["major"],
+      addLabels: ["major"],
+    },
+  ],
+
+  // Wait 3 days after an upstream release before proposing it: a broken
+  // release is usually yanked or patched within that window.
+  minimumReleaseAge: "3 days",
+  automerge: false,
+
+  // Conventional Commits, scope `deploy` (IRD-025): `chore(deploy): update
+  // helm release loki to v22.1.0`.
+  semanticCommits: "enabled",
+  semanticCommitType: "chore",
+  semanticCommitScope: "deploy",
+
+  labels: ["dependencies"],
+  timezone: "Asia/Ho_Chi_Minh",
+  schedule: ["before 9am on monday"],
+  prConcurrentLimit: 5,
+}

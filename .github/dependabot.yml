@@ -22,9 +22,9 @@
 # Kyverno, and later kube-prometheus-stack, Loki, Tempo) gets a bump PR. The
 # alternative — a scheduled workflow that diffs pins against upstream and opens
 # an issue — was more code to own for the same signal.
-# Renovate is ENABLED under MIN-18 AC-3, not here. Until then the infra chart
-# pins have no update signal — a known, time-boxed gap, not an oversight.
-# Dependabot stays for github-actions: one bot per ecosystem, no overlap.
+# Renovate is configured in /renovate.json5 (MIN-18, D14): kustomize manager,
+# helm datasource only. Dependabot stays for github-actions: one bot per
+# ecosystem, no overlap.
 version: 2
 updates:
   - package-ecosystem: "github-actions"
