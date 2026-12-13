@@ -6,4 +6,4 @@ kind: Kustomization
 # only ever seen by the CI render gate.
 resources:
   - ghcr-pull.yaml
-  - deny-imds.yaml
+  - ../imds-deny

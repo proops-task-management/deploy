@@ -6,7 +6,8 @@ kind: Kustomization
 # argocd/kustomization.yaml.
 #
 #   wave -3  cert-manager, external-secrets, kyverno   (controllers + their CRDs)
-#   wave -2  platform-config (ClusterIssuers, ClusterSecretStore), kyverno-policies
+#   wave -2  platform-config (ClusterIssuers, ClusterSecretStore), kyverno-policies,
+#            monitoring-baseline (the `monitoring` namespace + IMDS deny; no ESO)
 #   wave -1  namespace-baseline (dev/staging/prod + ghcr-pull + IMDS deny),
 #            argocd-notifications (Discord) — both need the store Ready
 #   wave  0  the ApplicationSet (5 services x 3 envs) — unannotated, so wave 0
@@ -19,8 +20,8 @@ kind: Kustomization
 # delivered by iac-platform's argocd-bootstrap role — it must be live before
 # this directory first syncs.
 #
-# Landing later (D14+): kube-prometheus-stack, Loki, Tempo (-3), MySQL and
-# Redis (-1), the backup CronJob (1).
+# Landing later: kube-prometheus-stack, Loki, Tempo, Alloy (-1, D14); MySQL and
+# Redis (-1), the backup CronJob (1) (D15+).
 namespace: platform
 
 resources:
@@ -31,3 +32,4 @@ resources:
   - kyverno-policies.yaml
   - namespace-baseline.yaml
   - argocd-notifications.yaml
+  - monitoring-baseline.yaml

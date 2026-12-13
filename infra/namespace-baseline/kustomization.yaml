@@ -11,8 +11,10 @@ kind: Kustomization
 #
 # Adding an app namespace = one directory here + one line below. ADR-018: a
 # namespace WITHOUT the IMDS deny lets its pods read the node role's
-# credentials (every /proops/* secret). `monitoring` (D14) and `data` (D15)
-# must be added here when they arrive.
+# credentials (every /proops/* secret). `data` (D15) must be added here when it
+# arrives. `monitoring` (D14) is NOT here: it has no app images to pull and must
+# exist one wave earlier (-2), so it has its own infra/monitoring-baseline that
+# includes the same imds-deny directory.
 resources:
   - namespaces.yaml
   - dev

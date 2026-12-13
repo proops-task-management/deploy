@@ -1,0 +1,14 @@
+# Tracked by Argo (not CreateNamespace=true) so the IMDS deny can exist before
+# the first monitoring pod.
+#
+# Prune=false,Delete=false: deleting this Namespace deletes every PVC in it
+# (Prometheus TSDB, Loki chunks, Tempo blocks). Removing this file must never be
+# how monitoring is torn down.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: monitoring
+  labels:
+    proops.io/role: monitoring
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false,Delete=false

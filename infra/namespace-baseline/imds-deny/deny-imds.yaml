@@ -1,0 +1,43 @@
+# ADR-018 (amended 2026-12-13): pods must not reach the EC2 metadata service.
+#
+# The nodes run IMDSv2 with hop limit 1 (MIN-86, TSG-040), so an IMDS reply
+# cannot reach ANY pod network namespace. Only host-network pods (the ESO
+# controller) are 0 hops from IMDS and can use the node instance role, which
+# reads every /proops/* secret. This policy is DEFENCE IN DEPTH: if the hop limit
+# is ever raised again, it still blocks IMDS for every pod in this namespace.
+# It cannot be the only control: kube-router programs a NetworkPolicy AFTER a
+# new pod starts, so for its first seconds a new pod is not yet covered
+# (TSG-040). k3s enforces NetworkPolicy natively (embedded kube-router), so no
+# extra CNI is needed.
+#
+# Selecting a pod for Egress makes egress default-deny for it, so the allow
+# rules below must cover everything legitimate:
+#   1. any pod in any namespace — DNS (CoreDNS in kube-system), service-to-
+#      service, the data layer. Stated as its own rule on purpose: whether an
+#      `ipBlock` also matches POD IPs is left to the network plugin by the
+#      Kubernetes spec, so in-cluster traffic must not depend on rule 2.
+#   2. any IP outside the cluster except IMDS — the internet, AWS APIs, the
+#      node IPs (the API server, kubelet and node-exporter scrapes).
+# Ingress is untouched (no `Ingress` in policyTypes).
+#
+# Shared: namespace-baseline/base (dev/staging/prod) and monitoring-baseline
+# both include this directory, so there is one copy of the rule.
+#
+# Verification (ADR-018 amendment): the race-aware test — a NEW pod here gets
+# `000` from 169.254.169.254 at t=0s AND at t=20s.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: deny-imds
+spec:
+  podSelector: {}
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - namespaceSelector: {}
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              - 169.254.169.254/32

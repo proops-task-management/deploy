@@ -1,0 +1,8 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# The IMDS egress deny (ADR-018), on its own so every namespace baseline can
+# include the SAME file: namespace-baseline/base (dev/staging/prod) and
+# monitoring-baseline. No `namespace:` here; the including kustomization sets it.
+resources:
+  - deny-imds.yaml
