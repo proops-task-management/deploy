@@ -1,0 +1,41 @@
+# kube-prometheus-stack 96.2.1 — Prometheus, Alertmanager, Grafana, the
+# Prometheus Operator + CRDs, node-exporter, kube-state-metrics (IRD-020).
+# Source: infra/kube-prometheus-stack.
+#
+# Wave -1: the Grafana admin ExternalSecret needs the aws-ssm store (Ready after
+# wave -2), and the ServiceMonitor CRD must exist before the services (wave 0)
+# render ServiceMonitors.
+#
+# No cascading finalizer — see cert-manager.yaml. Deleting the operator CRDs
+# would delete every ServiceMonitor and PrometheusRule in the cluster.
+# ServerSideApply is REQUIRED here, not only consistent: the Prometheus and
+# Alertmanager CRDs exceed the 256 KiB last-applied annotation a client-side
+# apply writes, and the apply fails.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: kube-prometheus-stack
+  namespace: platform
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/proops-task-management/deploy.git
+    targetRevision: main
+    path: infra/kube-prometheus-stack
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: monitoring
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - ServerSideApply=true
+    retry:
+      limit: 5
+      backoff:
+        duration: 10s
+        factor: 2
+        maxDuration: 3m

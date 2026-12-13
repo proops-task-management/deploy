@@ -1,0 +1,247 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# kube-prometheus-stack — Prometheus, Alertmanager, Grafana, the Prometheus
+# Operator and its CRDs, node-exporter and kube-state-metrics (IRD-020).
+# Delivered by argocd/apps-infra/kube-prometheus-stack.yaml at sync wave -1.
+#
+# Wave -1 (IRD-017 amended at D14; was -3): the Grafana admin ExternalSecret needs
+# the aws-ssm store, which is Ready only after platform-config (-2). -1 still puts
+# the ServiceMonitor CRD in the cluster before the services (wave 0) turn on
+# `metrics.enabled`.
+#
+# RAM budget (IRD-020): ~1.2 Gi for this whole chart; the Day-31 lesson is that an
+# unbounded monitoring stack OOMs the node it watches. Every container below has a
+# memory LIMIT. Requests are sized for the dev load (< 60k series), limits leave
+# room for a restart's WAL replay.
+#
+# PVC data lives on the node (local-path) and dies with it: the cluster is rebuilt
+# per metered window (IRD-016), so retention is bounded by the window anyway.
+namespace: monitoring
+
+resources:
+  - grafana-admin-externalsecret.yaml
+  - monitoring-self-health-rule.yaml
+
+helmCharts:
+  - name: kube-prometheus-stack
+    repo: https://prometheus-community.github.io/helm-charts
+    version: 96.2.1
+    # The app chart's ServiceMonitor carries `release: kube-prometheus-stack`
+    # (charts/app/templates/servicemonitor.yaml). Keep this name in step.
+    releaseName: kube-prometheus-stack
+    namespace: monitoring
+    includeCRDs: true
+    skipTests: true
+    valuesInline:
+      # Short object names (kps-prometheus, kps-operator…). The release LABEL
+      # above is unaffected.
+      fullnameOverride: kps
+
+      # ---- Rules ----
+      # The upstream recording rules stay: the bundled dashboards query them. The
+      # groups below target components k3s runs INSIDE its one server process and
+      # exposes on 127.0.0.1 only, so their targets would be down forever: pure
+      # noise. Upstream ALERTS stay loaded but reach nobody until D20 (receiver
+      # 'null' below); D20 decides which of them join the IRD-020 catalog.
+      defaultRules:
+        rules:
+          etcd: false
+          kubeControllerManager: false
+          kubeProxy: false
+          kubeSchedulerAlerting: false
+          kubeSchedulerRecording: false
+          windows: false
+      kubeEtcd:
+        enabled: false
+      kubeControllerManager:
+        enabled: false
+      kubeScheduler:
+        enabled: false
+      kubeProxy:
+        enabled: false
+
+      # ---- Prometheus Operator ----
+      prometheusOperator:
+        # Webhook TLS from cert-manager (wave -3) instead of the chart's
+        # certgen Jobs: those are Helm hooks, which a kustomize-rendered
+        # Application runs as Argo hooks on every sync.
+        admissionWebhooks:
+          certManager:
+            enabled: true
+        resources:
+          requests: {cpu: 20m, memory: 64Mi}
+          limits: {cpu: 200m, memory: 128Mi}
+        prometheusConfigReloader:
+          resources:
+            requests: {cpu: 10m, memory: 32Mi}
+            limits: {cpu: 100m, memory: 64Mi}
+
+      # ---- Prometheus ----
+      prometheus:
+        prometheusSpec:
+          retention: 7d
+          retentionSize: 4GB
+          replicas: 1
+          # Discover EVERY ServiceMonitor / PodMonitor / rule in the cluster, not
+          # only those carrying this release's label. The app chart still sets
+          # the label, but no chart outside this one has to know about it.
+          ruleSelectorNilUsesHelmValues: false
+          serviceMonitorSelectorNilUsesHelmValues: false
+          podMonitorSelectorNilUsesHelmValues: false
+          probeSelectorNilUsesHelmValues: false
+          scrapeConfigSelectorNilUsesHelmValues: false
+          resources:
+            requests: {cpu: 100m, memory: 384Mi}
+            limits: {cpu: "1", memory: 768Mi}
+          storageSpec:
+            volumeClaimTemplate:
+              spec:
+                storageClassName: local-path
+                accessModes: [ReadWriteOnce]
+                resources:
+                  requests:
+                    storage: 10Gi
+
+      # ---- Alertmanager ----
+      # Routing to the fleet + Discord is D20 (IRD-020 §Alertmanager routing,
+      # IRD-022). Until then the chart's default config stays: every alert goes
+      # to the receiver 'null'. Alerts are evaluated and visible in the
+      # Prometheus and Alertmanager UIs, but nothing is sent anywhere.
+      alertmanager:
+        alertmanagerSpec:
+          replicas: 1
+          retention: 120h
+          resources:
+            requests: {cpu: 10m, memory: 32Mi}
+            limits: {cpu: 100m, memory: 64Mi}
+
+      # ---- Grafana ----
+      grafana:
+        # Admin credentials from SSM through ESO (IRD-019); the Secret is
+        # grafana-admin-externalsecret.yaml in this directory. No password in
+        # this public repo, and none generated by the chart.
+        admin:
+          existingSecret: grafana-admin
+          userKey: admin-user
+          passwordKey: admin-password
+        # Dashboards and datasources are code (ConfigMaps); nothing in the
+        # Grafana database needs to survive a restart.
+        persistence:
+          enabled: false
+        # A Role in `monitoring`, not a ClusterRole: the dashboard/datasource
+        # sidecars then watch ConfigMaps and Secrets in THIS namespace only,
+        # instead of reading every Secret in the cluster (Trivy KSV-0041, fixed
+        # here rather than excepted, TSG-039). Consequence: a dashboard
+        # ConfigMap must live in `monitoring`, which is where IRD-020 puts them.
+        rbac:
+          namespaced: true
+        grafana.ini:
+          analytics:
+            reporting_enabled: false
+            check_for_updates: false
+            check_for_plugin_updates: false
+        resources:
+          requests: {cpu: 50m, memory: 128Mi}
+          limits: {cpu: 500m, memory: 256Mi}
+        sidecar:
+          resources:
+            requests: {cpu: 10m, memory: 48Mi}
+            limits: {cpu: 100m, memory: 96Mi}
+        # Prometheus (uid `prometheus`) and Alertmanager are provisioned by the
+        # chart's datasource sidecar. Loki and Tempo are added here, wired to
+        # each other in both directions (IRD-020: trace <-> logs correlation).
+        # `$$` is Grafana's escape for a literal `$` in provisioning files.
+        additionalDataSources:
+          - name: Loki
+            type: loki
+            uid: loki
+            access: proxy
+            url: http://loki.monitoring.svc:3100
+            jsonData:
+              # logs -> trace: a `traceId` field in a JSON log line becomes a
+              # link to that trace in Tempo. Field name: logstash-logback-
+              # encoder writes Micrometer Tracing's MDC key as-is (IRD-020).
+              derivedFields:
+                - name: TraceID
+                  datasourceUid: tempo
+                  matcherRegex: '"traceId":"(\w+)"'
+                  url: "$${__value.raw}"
+          - name: Tempo
+            type: tempo
+            uid: tempo
+            access: proxy
+            url: http://tempo.monitoring.svc:3200
+            jsonData:
+              # trace -> logs: from a span, open the Loki lines of the same
+              # trace, +/- 5 minutes around the span.
+              tracesToLogsV2:
+                datasourceUid: loki
+                spanStartTimeShift: -5m
+                spanEndTimeShift: 5m
+                filterByTraceID: true
+              serviceMap:
+                datasourceUid: prometheus
+              nodeGraph:
+                enabled: true
+              lokiSearch:
+                datasourceUid: loki
+
+      # ---- Exporters ----
+      kube-state-metrics:
+        # The chart's default collectors MINUS `secrets`. The RBAC follows this
+        # list, so without the secrets collector KSM cannot read any Secret
+        # (Trivy KSV-0041, fixed not excepted). The kube_secret_* metrics it
+        # drops are not used by any IRD-020 dashboard or alert, and they are
+        # also a cardinality cost (IRD-020 §Cardinality). On a chart bump,
+        # compare with the new default list: a collector added upstream is NOT
+        # picked up from here.
+        collectors:
+          - certificatesigningrequests
+          - configmaps
+          - cronjobs
+          - daemonsets
+          - deployments
+          - endpointslices
+          - horizontalpodautoscalers
+          - ingresses
+          - jobs
+          - leases
+          - limitranges
+          - mutatingwebhookconfigurations
+          - namespaces
+          - networkpolicies
+          - nodes
+          - persistentvolumeclaims
+          - persistentvolumes
+          - poddisruptionbudgets
+          - pods
+          - replicasets
+          - replicationcontrollers
+          - resourcequotas
+          - services
+          - statefulsets
+          - storageclasses
+          - validatingwebhookconfigurations
+          - volumeattachments
+        resources:
+          requests: {cpu: 10m, memory: 48Mi}
+          limits: {cpu: 100m, memory: 96Mi}
+      prometheus-node-exporter:
+        resources:
+          requests: {cpu: 10m, memory: 24Mi}
+          limits: {cpu: 100m, memory: 48Mi}
+
+# CRD guard — same reason as infra/external-secrets: Argo never prunes or
+# deletes these CRDs. Deleting the ServiceMonitor CRD deletes every
+# ServiceMonitor in the cluster, all five services' included.
+patches:
+  - target:
+      kind: CustomResourceDefinition
+    patch: |-
+      apiVersion: apiextensions.k8s.io/v1
+      kind: CustomResourceDefinition
+      metadata:
+        name: any
+        annotations:
+          argocd.argoproj.io/sync-options: Prune=false,Delete=false

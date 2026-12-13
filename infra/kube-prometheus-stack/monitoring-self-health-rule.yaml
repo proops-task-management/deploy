@@ -1,0 +1,37 @@
+# MonitoringSelfHealth — IRD-020 alert catalog, the Day-31 lesson: the
+# monitoring stack must say when part of it is down.
+#
+# Fires when a scrape target of Prometheus itself, its operator, Alertmanager or
+# Loki has been down for 5 minutes. IRD-020 writes the expression's essence as
+# `up{job=~"prometheus.*|loki.*"} == 0`; the regex below names the real `job`
+# labels this repo's releases produce. A job label is normally the scraped
+# Service's name (kps-*), but the Loki chart's ServiceMonitor rewrites it to
+# `<namespace>/<job>`, hence `monitoring/loki`: a plain `loki` would never match
+# and the alert would be silently dead. Re-check after a Loki chart bump.
+#
+# Known limit: if Prometheus is down, nothing evaluates this rule. Catching that
+# needs an external dead-man's switch on the always-firing `Watchdog` alert;
+# that is D20's Alertmanager routing, not this file.
+#
+# Picked up without a release label: ruleSelectorNilUsesHelmValues=false.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: monitoring-self-health
+spec:
+  groups:
+    - name: monitoring-self-health
+      rules:
+        - alert: MonitoringSelfHealth
+          expr: up{namespace="monitoring", job=~"kps-prometheus|kps-operator|kps-alertmanager|monitoring/loki"} == 0
+          for: 5m
+          labels:
+            severity: critical
+            service: monitoring
+          annotations:
+            summary: "Monitoring component {{ $labels.job }} ({{ $labels.pod }}) is down"
+            description: >-
+              Prometheus cannot scrape {{ $labels.job }} at {{ $labels.instance }} for 5 minutes.
+              Logs, metrics or alerts may be missing for the whole cluster until it recovers.
+            # IRD-022: fleet.py opens agent-ops/runbooks/<runbook>.md.
+            runbook: monitoring-down
