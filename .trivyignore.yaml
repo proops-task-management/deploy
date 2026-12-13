@@ -17,8 +17,10 @@
 # (pod securityContext) and Kyverno's background-controller KSV-0056 were FIXED in values, not
 # excepted (TSG-039).
 #
-# Adding a chart (D14: kube-prometheus-stack, Loki, Tempo) means reading each new finding and
-# adding an entry with its own reason — never widening `paths` to a glob.
+# Adding a chart means reading each new finding and adding an entry with its own reason —
+# never widening `paths` to a glob. D14 (MIN-18) did this for the monitoring charts: fixed in
+# values where possible, excepted below only for the operator's RBAC, node-exporter's host
+# access (its whole function) and one false positive.
 misconfigurations:
   # ---- cert-manager v1.21.3 ----
   - id: KSV-0041
@@ -87,3 +89,60 @@ misconfigurations:
       An admission controller registers and maintains its own webhook configurations; Kyverno's
       admission and cleanup controllers do exactly that (and remove them on uninstall).
     expired_at: 2027-03-12
+
+  # ---- kube-prometheus-stack 96.2.1 (MIN-18, D14) ----
+  # Four other findings in this chart were FIXED in values, not excepted: Grafana's sidecar
+  # ClusterRole (now a namespaced Role) and kube-state-metrics' Secret access (secrets collector
+  # dropped). Loki, Tempo and Alloy have no entries: all their findings were fixed in values.
+  - id: KSV-0041
+    paths:
+      - "infra_kube-prometheus-stack.yaml"
+    statement: >-
+      ClusterRole kps-operator: the Prometheus Operator writes the generated Prometheus and
+      Alertmanager configuration, web/TLS assets and the Alertmanager config into Secrets in the
+      namespaces of the Prometheus/Alertmanager objects it manages. That is how the operator
+      delivers config; there is no setting that removes it.
+    expired_at: 2027-03-13
+  - id: KSV-0056
+    paths:
+      - "infra_kube-prometheus-stack.yaml"
+    statement: >-
+      ClusterRole kps-operator (2 rules): the operator creates the governing Services
+      (prometheus-operated, alertmanager-operated) and maintains the kubelet Service + Endpoints
+      in kube-system that the kubelet/cAdvisor scrape uses. Without it there are no container
+      CPU/memory metrics. It manages no NetworkPolicy or Ingress of ours.
+    expired_at: 2027-03-13
+  - id: KSV-0109
+    paths:
+      - "infra_kube-prometheus-stack.yaml"
+    statement: >-
+      FALSE POSITIVE. ConfigMap kube-prometheus-stack-grafana-sidecar-reload holds a Python
+      script; the match is the environment-variable NAME `GRAFANA_API_PASSWORD` in its code.
+      No credential value is stored: the password reaches the sidecar from the ESO-managed
+      Secret `grafana-admin` (IRD-019). The script exists precisely so the sidecar never sends
+      those credentials to any URL but Grafana's reload endpoint.
+    expired_at: 2027-03-13
+  - id: KSV-0009
+    paths:
+      - "infra_kube-prometheus-stack.yaml"
+    statement: >-
+      DaemonSet prometheus-node-exporter, host network: node-exporter reports the NODE's network
+      interfaces, which a pod network namespace cannot see. Upstream default. Port 9100 is bound
+      on the node; the security group opens it to nothing outside the VPC (IRD-016).
+    expired_at: 2027-03-13
+  - id: KSV-0010
+    paths:
+      - "infra_kube-prometheus-stack.yaml"
+    statement: >-
+      DaemonSet prometheus-node-exporter, host PID: node-level process and filesystem metrics
+      are read from the host's PID namespace. Upstream default; the container is still non-root,
+      read-only root filesystem, no privilege escalation.
+    expired_at: 2027-03-13
+  - id: KSV-0121
+    paths:
+      - "infra_kube-prometheus-stack.yaml"
+    statement: >-
+      DaemonSet prometheus-node-exporter mounts the host's /, /proc and /sys READ-ONLY: that is
+      the data node-exporter exists to report. IRD-020's NodePressure alert (disk and memory
+      available) is computed from exactly these mounts.
+    expired_at: 2027-03-13
