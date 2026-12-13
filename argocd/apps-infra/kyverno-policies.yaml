@@ -14,6 +14,12 @@
 #
 # No cascading finalizer — see cert-manager.yaml. Removing a policy is a git
 # change to the directory (prune), not a deletion of this Application.
+#
+# No `directory: {recurse: false}` block: false is already the default, and Argo CD
+# normalizes a zero-valued `directory` away when it stores the Application. Declared
+# here, it made the live object differ from git forever, so `root` sat OutOfSync
+# after every successful sync and hid real drift on its children. Never declare a
+# field at its zero value in an Argo CD Application.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
@@ -27,8 +33,6 @@ spec:
     repoURL: https://github.com/proops-task-management/deploy.git
     targetRevision: main
     path: infra/kyverno/policies
-    directory:
-      recurse: false
   destination:
     server: https://kubernetes.default.svc
     namespace: platform
