@@ -141,13 +141,26 @@ helmCharts:
             reporting_enabled: false
             check_for_updates: false
             check_for_plugin_updates: false
+        # Grafana 13's own RSS is ~231Mi. Under the old 128Mi/256Mi it had ~25Mi
+        # left for page cache and thrashed without ever being OOMKilled: ~998
+        # major faults/s, memory PSI 0.099, readiness timeouts, and dashboard/
+        # datasource provisioning failing with `context canceled` (TSG-048,
+        # MIN-93; CPU throttling was 0). The request covers the measured RSS.
+        # The 512Mi LIMIT IS A TEMPORARY MEASUREMENT CEILING: a container held
+        # at its limit cannot show what it needs. Lower it once >= 2 windows
+        # have measured the unconstrained peak (ADR-016).
         resources:
-          requests: {cpu: 50m, memory: 128Mi}
-          limits: {cpu: 500m, memory: 256Mi}
-        # k8s-sidecar 2.x reaches ~98 MB RSS at startup: a 96Mi limit OOM-killed
-        # both sidecars before they logged a line (TSG-043). The request matches
-        # the measured footprint so the scheduler counts it; the limit is 2x
-        # headroom until `kubectl top` gives a steady-state number to right-size.
+          requests: {cpu: 50m, memory: 256Mi}
+          limits: {cpu: 500m, memory: 512Mi}
+        # k8s-sidecar 2.x, measured in 3 windows (MIN-91, working set):
+        #   startup peak  ~98 MB RSS (D14 #2) · 110Mi (2026-12-14, node start)
+        #                 · 100/101Mi (2026-12-14, pod restart under Prometheus)
+        #   steady state  88-96Mi (2026-12-13) · 91/93Mi (2026-12-14), reached
+        #                 ~80 s after start. The 21-28Mi seen at D14 was a
+        #                 reading taken in the first ~20 s, not a steady state.
+        # request = highest steady state (96Mi), so the scheduler counts it.
+        # limit 192Mi >= highest peak (110Mi) + 25 % = 137.5Mi. A 96Mi limit
+        # OOM-killed both sidecars at startup (TSG-043).
         sidecar:
           resources:
             requests: {cpu: 10m, memory: 96Mi}
